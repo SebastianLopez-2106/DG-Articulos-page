@@ -1,0 +1,6 @@
+{% load l10n %}
+<div class="foto-marco{% if clase %} {{ clase }}{% endif %}"
+     style="--foto-zoom: {{ imagen.escala|unlocalize }}; --foto-x: {{ imagen.posicion_x|unlocalize }}%; --foto-y: {{ imagen.posicion_y|unlocalize }}%;"
+     {% if vista_previa %}data-vista-foto{% if not archivo %} hidden{% endif %}{% endif %}>
+  <img {% if archivo %}src="{{ archivo.url }}"{% endif %} alt="{{ texto|default:'' }}" {% if diferida %}loading="lazy"{% endif %} decoding="async">
+</div>

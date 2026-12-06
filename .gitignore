@@ -1,0 +1,17 @@
+# Entorno virtual
+.venv/
+ss_env/
+
+# Archivos generados por Python
+__pycache__/
+*.pyc
+
+# Base de datos local
+db.sqlite3
+
+# Variables de entorno y claves
+.env
+/config/ajustes_locales.py
+
+# Fotos que la vendedora suba desde el panel
+/media/

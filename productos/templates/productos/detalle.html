@@ -1,0 +1,33 @@
+{% extends 'productos/base.html' %}
+{% load humanize static %}
+
+{% block titulo %}{{ producto.nombre }} | DG Artículos{% endblock %}
+
+{% block scripts %}<script src="{% static 'productos/galeria.js' %}" defer></script>{% endblock %}
+
+{% block contenido %}
+  <div class="contenedor ficha">
+    <a class="volver" href="{% url 'productos:catalogo' %}"><span aria-hidden="true">←</span> Volver al catálogo</a>
+    <article class="ficha-cuadricula">
+      {% include 'productos/galeria.html' with producto=producto only %}
+      <div class="ficha-contenido">
+        <h1>{{ producto.nombre }}</h1>
+        {% if producto.tipo %}
+          <p class="ficha-tipo">Tipo de producto <a href="{% url 'productos:catalogo' %}?tipo={{ producto.tipo_id }}">{{ producto.tipo }}</a></p>
+        {% endif %}
+        <div class="ficha-precio-estado">
+          <p class="precio ficha-precio">Gs. {{ producto.precio|intcomma }}</p>
+          {% include 'productos/disponibilidad.html' %}
+        </div>
+        <a class="boton consulta" href="{{ whatsapp_producto }}">
+          <span class="icono-social icono-whatsapp" aria-hidden="true"></span>
+          <span>Consultar por WhatsApp</span>
+        </a>
+        <section class="descripcion" aria-labelledby="titulo-descripcion">
+          <h2 id="titulo-descripcion">Descripción</h2>
+          {{ producto.descripcion|linebreaks }}
+        </section>
+      </div>
+    </article>
+  </div>
+{% endblock %}

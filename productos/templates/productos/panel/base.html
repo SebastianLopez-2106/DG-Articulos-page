@@ -1,0 +1,30 @@
+{% extends 'productos/base.html' %}
+{% load static %}
+
+{% block titulo %}Panel de la tienda | DG Artículos{% endblock %}
+{% block clase_body %}panel-privado{% endblock %}
+{% block meta %}<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="same-origin">{% endblock %}
+{% block estilos %}<link rel="stylesheet" href="{% static 'productos/panel.css' %}">{% endblock %}
+
+{% block encabezado %}
+  <header class="encabezado">
+    <div class="contenedor encabezado-interior">
+      <a class="marca" href="{% url 'productos:panel:productos' %}">
+        {% include 'productos/logo.html' %}
+        <span>DG Artículos</span>
+      </a>
+      <div class="panel-navegacion">
+        {% include 'productos/boton_tema.html' %}
+        <a class="boton boton-secundario" href="{% url 'productos:catalogo' %}">Ver tienda</a>
+        {% if user.is_superuser %}
+          <form method="post" action="{% url 'productos:panel:salir' %}">
+            {% csrf_token %}
+            <button class="boton boton-secundario" type="submit">Cerrar sesión</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+{% endblock %}
+
+{% block pie %}{% endblock %}

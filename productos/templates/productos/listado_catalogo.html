@@ -1,0 +1,26 @@
+<div class="cuadricula" id="productos-catalogo" data-cuadricula-catalogo>
+  {% for producto in pagina %}
+    {% if pagina.number == 1 and forloop.first %}
+      {% include 'productos/tarjeta_producto.html' with producto=producto only %}
+    {% else %}
+      {% include 'productos/tarjeta_producto.html' with producto=producto diferida=True only %}
+    {% endif %}
+  {% empty %}
+    <p class="catalogo-vacio">
+      {% if filtro_tipo.cleaned_data.tipo %}Todavía no hay productos de este tipo.{% else %}Todavía no hay productos en el catálogo.{% endif %}
+    </p>
+  {% endfor %}
+</div>
+{% if pagina.has_previous or pagina.has_next %}
+  <div class="catalogo-paginacion">
+    <nav class="catalogo-paginas" aria-label="Páginas de productos">
+      {% if pagina.has_previous %}
+        <a class="boton boton-contacto" href="{% querystring page=pagina.previous_page_number %}">Productos anteriores</a>
+      {% endif %}
+      {% if pagina.has_next %}
+        <a class="boton boton-contacto" href="{% querystring page=pagina.next_page_number %}" data-mas-productos>Ver más productos</a>
+      {% endif %}
+    </nav>
+    <p class="catalogo-estado" role="status" data-estado-catalogo></p>
+  </div>
+{% endif %}

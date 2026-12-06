@@ -1,0 +1,55 @@
+{% extends 'productos/panel/base.html' %}
+{% load static %}
+
+{% block titulo %}{% if object %}Editar producto{% else %}Nuevo producto{% endif %} | DG Artículos{% endblock %}
+
+{% block scripts %}<script src="{% static 'productos/editor-fotos.js' %}" defer></script>{% endblock %}
+
+{% block contenido %}
+  <div class="contenedor panel panel-editor">
+    <a class="volver" href="{% url 'productos:panel:productos' %}"><span aria-hidden="true">←</span> Volver a los productos</a>
+    <div class="panel-superficie panel-editor-interior">
+      <h1>{% if object %}Editar producto{% else %}Nuevo producto{% endif %}</h1>
+      <form class="panel-formulario" method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        <div>{{ form.nombre.as_field_group }}</div>
+        <div class="panel-tipo">
+          <div>{{ form.tipo.as_field_group }}</div>
+          <details class="panel-tipo-nuevo"{% if form.tipo_nuevo.value or form.tipo_nuevo.errors %} open{% endif %}>
+            <summary>Crear tipo</summary>
+            <div>{{ form.tipo_nuevo.as_field_group }}</div>
+          </details>
+        </div>
+        <div>{{ form.descripcion.as_field_group }}</div>
+        <div>{{ form.precio.as_field_group }}</div>
+        <div>{{ form.disponible.as_field_group }}</div>
+        <section aria-labelledby="panel-foto-principal" class="panel-fotos">
+          <h2 id="panel-foto-principal">Foto principal</h2>
+          <p>Es la foto que aparece en la tarjeta del catálogo.</p>
+          {% include 'productos/panel/editor_foto.html' with foto_form=form only %}
+        </section>
+        <section aria-labelledby="panel-galeria" class="panel-fotos" data-editor-galeria>
+          <h2 id="panel-galeria">Fotos adicionales</h2>
+          <p>Se muestran en la galería de la ficha del producto.</p>
+          {{ galeria.management_form }}
+          {{ galeria.non_form_errors }}
+          <div class="panel-fotos-lista" data-fotos-lista>
+            {% for foto_form in galeria %}
+              {% include 'productos/panel/editor_foto.html' with foto_form=foto_form only %}
+            {% endfor %}
+          </div>
+          <template data-foto-nueva>
+            {% include 'productos/panel/editor_foto.html' with foto_form=galeria.empty_form only %}
+          </template>
+          <input type="file" accept="image/*" multiple data-selector-fotos hidden>
+          <button class="boton boton-secundario" data-agregar-fotos type="button" hidden>Agregar fotos</button>
+        </section>
+        <div class="panel-acciones">
+          <button class="boton boton-principal" type="submit">{% if object %}Guardar cambios{% else %}Agregar producto{% endif %}</button>
+          <a class="boton boton-secundario" href="{% url 'productos:panel:productos' %}">Cancelar</a>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock %}

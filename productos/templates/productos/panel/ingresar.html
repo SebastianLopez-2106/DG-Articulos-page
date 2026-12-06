@@ -1,0 +1,19 @@
+{% extends 'productos/panel/base.html' %}
+
+{% block titulo %}Ingresar al panel | DG Artículos{% endblock %}
+
+{% block contenido %}
+  <div class="contenedor panel-acceso">
+    <div class="panel-acceso-logo">{% include 'productos/logo.html' %}</div>
+    <section class="panel-superficie panel-acceso-forma">
+      <h1>Ingresá al panel</h1>
+      <p>Usá el mismo usuario y contraseña del administrador de Django.</p>
+      <form class="panel-formulario" method="post">
+        {% csrf_token %}
+        {{ form.as_div }}
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        <button class="boton boton-principal" type="submit">Ingresar</button>
+      </form>
+    </section>
+  </div>
+{% endblock %}

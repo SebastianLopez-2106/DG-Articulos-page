@@ -1,0 +1,27 @@
+{% extends 'productos/base.html' %}
+{% load static %}
+
+{% block scripts %}
+  <script src="{% static 'productos/catalogo.js' %}" defer></script>
+{% endblock %}
+
+{% block contenido %}
+  <div class="contenedor">
+    <header class="portada">
+      <div>
+        <h1>Catálogo de <span>productos</span></h1>
+        <p>Elegí el artículo que te guste y consultá por WhatsApp.</p>
+      </div>
+      <div class="portada-logo">{% include 'productos/logo.html' %}</div>
+    </header>
+
+    <div class="inventario">
+      <form class="filtro-catalogo" action="{% url 'productos:catalogo' %}" method="get" aria-label="Filtrar productos">
+        <div class="filtro-catalogo-campo">{{ filtro_tipo.tipo.as_field_group }}</div>
+        <button class="boton boton-contacto" type="submit">Filtrar</button>
+        {% if filtro_tipo.tipo.value %}<a class="boton filtro-catalogo-limpiar" href="{% url 'productos:catalogo' %}">Ver todos</a>{% endif %}
+      </form>
+      {% include 'productos/listado_catalogo.html' %}
+    </div>
+  </div>
+{% endblock %}

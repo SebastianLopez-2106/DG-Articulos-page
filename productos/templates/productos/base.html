@@ -1,0 +1,49 @@
+{% load static %}
+<!doctype html>
+<html lang="es-PY">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% block meta %}{% endblock %}
+  <title>{% block titulo %}Catálogo | DG Artículos{% endblock %}</title>
+  {% block tema %}<script src="{% static 'productos/tema.js' %}"></script>{% endblock %}
+  <link rel="stylesheet" href="{% static 'productos/catalogo.css' %}">
+  {% block estilos %}{% endblock %}
+  {% block scripts %}{% endblock %}
+</head>
+<body class="{% block clase_body %}tienda{% endblock %}">
+  <a class="saltar" href="#contenido">Ir al contenido</a>
+  {% block encabezado %}
+  <header class="encabezado">
+    <div class="contenedor encabezado-interior">
+      <a class="marca" href="{% url 'productos:catalogo' %}">
+        {% include 'productos/logo.html' %}
+        <span>DG Artículos</span>
+      </a>
+      <div class="encabezado-acciones">
+        {% include 'productos/boton_tema.html' %}
+        <a class="boton boton-encabezado" href="{{ contactos.whatsapp }}" aria-label="WhatsApp" title="WhatsApp">
+          <span class="icono-social icono-whatsapp icono-encabezado" aria-hidden="true"></span>
+        </a>
+      </div>
+    </div>
+  </header>
+  {% endblock %}
+
+  <main id="contenido" tabindex="-1">
+    {% block contenido %}{% endblock %}
+  </main>
+
+  {% block pie %}
+  <footer class="pie">
+    <div class="contenedor pie-interior">
+      <p class="pie-marca">DG Artículos</p>
+      <nav class="pie-enlaces" aria-label="Contacto y redes sociales">
+        <a href="{{ contactos.whatsapp }}"><span class="icono-social icono-whatsapp" aria-hidden="true"></span> WhatsApp</a>
+        <a href="{{ contactos.instagram }}"><span class="icono-social icono-instagram" aria-hidden="true"></span> Instagram</a>
+      </nav>
+    </div>
+  </footer>
+  {% endblock %}
+</body>
+</html>

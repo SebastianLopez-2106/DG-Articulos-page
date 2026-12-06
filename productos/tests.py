@@ -1,0 +1,327 @@
+from io import BytesIO
+from tempfile import TemporaryDirectory
+
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+from PIL import Image
+
+from .models import FotoProducto, Producto, TipoProducto
+
+
+class AccesoPanelTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        usuarios = get_user_model().objects
+        cls.vendedora = usuarios.create_superuser('vendedora', password='clave-de-prueba')
+        cls.empleado = usuarios.create_user('empleado', password='clave-de-prueba', is_staff=True)
+        cls.producto = Producto.objects.create(
+            nombre='Taza', descripcion='De cerámica', foto='productos/taza.jpg', precio=25000,
+        )
+
+    def test_visitante_debe_ingresar_antes_de_eliminar(self):
+        eliminar = reverse('productos:panel:eliminar', args=[self.producto.pk])
+        ingresar = reverse('productos:panel:ingresar')
+
+        self.assertRedirects(self.client.get(eliminar), f'{ingresar}?next={eliminar}')
+        self.assertRedirects(self.client.post(eliminar), f'{ingresar}?next={eliminar}')
+        self.assertTrue(Producto.objects.filter(pk=self.producto.pk).exists())
+
+    def test_usuario_staff_sin_privilegios_no_puede_ingresar_ni_editar(self):
+        ingreso = self.client.post(reverse('productos:panel:ingresar'), {
+            'username': self.empleado.username,
+            'password': 'clave-de-prueba',
+        })
+        self.assertTrue(ingreso.context['form'].non_field_errors())
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+        self.client.force_login(self.empleado)
+        editar = reverse('productos:panel:editar', args=[self.producto.pk])
+        self.assertEqual(self.client.get(editar).status_code, 403)
+        self.assertEqual(self.client.post(editar, {'nombre': 'Otro'}).status_code, 403)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.nombre, 'Taza')
+
+    def test_superusuaria_solo_elimina_con_post_y_csrf(self):
+        cliente = Client(enforce_csrf_checks=True)
+        cliente.force_login(self.vendedora)
+        eliminar = reverse('productos:panel:eliminar', args=[self.producto.pk])
+
+        self.assertEqual(cliente.get(eliminar).status_code, 200)
+        self.assertEqual(cliente.post(eliminar).status_code, 403)
+        self.assertTrue(Producto.objects.filter(pk=self.producto.pk).exists())
+
+        token = cliente.cookies['csrftoken'].value
+        self.assertRedirects(cliente.post(eliminar, {'csrfmiddlewaretoken': token}),
+                             reverse('productos:panel:productos'))
+        self.assertFalse(Producto.objects.filter(pk=self.producto.pk).exists())
+
+
+class PanelFotosTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.vendedora = get_user_model().objects.create_superuser('fotos', password='clave-de-prueba')
+
+    def setUp(self):
+        self.client.force_login(self.vendedora)
+        carpeta = self.enterContext(TemporaryDirectory())
+        self.enterContext(override_settings(MEDIA_ROOT=carpeta))
+
+    def archivo(self, nombre):
+        contenido = BytesIO()
+        Image.new('RGB', (100, 160), 'purple').save(contenido, format='PNG')
+        return SimpleUploadedFile(nombre, contenido.getvalue(), content_type='image/png')
+
+    def datos_producto(self, total, existentes=0):
+        return {
+            'nombre': 'Jarra de cerámica', 'descripcion': 'Hecha a mano', 'precio': 75000,
+            'disponible': 'on', 'zoom': 180, 'posicion_x': 25, 'posicion_y': 70,
+            'galeria-TOTAL_FORMS': total, 'galeria-INITIAL_FORMS': existentes,
+        }
+
+    def test_carga_portada_y_dos_fotos_con_encuadre(self):
+        datos = {
+            **self.datos_producto(total=2),
+            'foto': self.archivo('portada.png'),
+            'galeria-0-foto': self.archivo('frente.png'),
+            'galeria-0-zoom': 130, 'galeria-0-posicion_x': 30, 'galeria-0-posicion_y': 50,
+            'galeria-1-foto': self.archivo('dorso.png'),
+            'galeria-1-zoom': 200, 'galeria-1-posicion_x': 50, 'galeria-1-posicion_y': 20,
+        }
+        respuesta = self.client.post(reverse('productos:panel:crear'), datos)
+        self.assertRedirects(respuesta, reverse('productos:panel:productos'))
+
+        producto = Producto.objects.get()
+        self.assertEqual((producto.zoom, producto.posicion_x, producto.posicion_y), (180, 25, 70))
+        self.assertEqual(list(producto.fotos_adicionales.values_list('zoom', flat=True)), [130, 200])
+        portada = self.client.get(reverse('productos:catalogo'))
+        self.assertContains(portada, '--foto-zoom: 1.8; --foto-x: 25%; --foto-y: 70%;')
+        ficha = self.client.get(producto.get_absolute_url())
+        self.assertContains(ficha, 'aria-label="Ver foto 3"')
+
+    def test_edicion_invalida_conserva_el_producto_y_la_galeria(self):
+        producto = Producto.objects.create(
+            nombre='Nombre original', descripcion='Descripción', precio=35000,
+            foto='productos/portada.png',
+        )
+        foto = FotoProducto.objects.create(producto=producto, foto='productos/galeria/original.png')
+        datos = {
+            **self.datos_producto(total=2, existentes=1),
+            'galeria-0-id': foto.pk, 'galeria-0-DELETE': 'on',
+            'galeria-1-foto': self.archivo('otra.png'),
+            'galeria-1-zoom': 400, 'galeria-1-posicion_x': 50, 'galeria-1-posicion_y': 50,
+        }
+        editar = reverse('productos:panel:editar', args=[producto.pk])
+        respuesta = self.client.post(editar, datos)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn('zoom', respuesta.context['galeria'].errors[0])
+        producto.refresh_from_db()
+        self.assertEqual(producto.nombre, 'Nombre original')
+        self.assertTrue(FotoProducto.objects.filter(pk=foto.pk).exists())
+
+        datos['galeria-1-foto'] = self.archivo('otra.png')
+        datos['galeria-1-zoom'] = 150
+        self.assertRedirects(self.client.post(editar, datos), reverse('productos:panel:productos'))
+        producto.refresh_from_db()
+        self.assertEqual(producto.foto.name, 'productos/portada.png')
+        self.assertFalse(FotoProducto.objects.filter(pk=foto.pk).exists())
+        self.assertEqual(producto.fotos_adicionales.get().zoom, 150)
+
+
+class OptimizacionFotosTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.vendedora = get_user_model().objects.create_superuser('admin-fotos', password='clave-de-prueba')
+
+    def setUp(self):
+        self.client.force_login(self.vendedora)
+        carpeta = self.enterContext(TemporaryDirectory())
+        self.enterContext(override_settings(MEDIA_ROOT=carpeta))
+
+    def foto(self, nombre):
+        contenido = BytesIO()
+        exif = Image.Exif()
+        exif[274] = 6
+        with Image.new('RGB', (1600, 2400), '#af6d64') as imagen:
+            imagen.save(contenido, format='JPEG', exif=exif)
+        return SimpleUploadedFile(nombre, contenido.getvalue(), content_type='image/jpeg')
+
+    def datos_admin(self, **cambios):
+        return {
+            'nombre': 'Bolso', 'descripcion': 'Bolso de tela', 'precio': 85000, 'disponible': 'on',
+            'zoom': 100, 'posicion_x': 50, 'posicion_y': 50,
+            'fotos_adicionales-TOTAL_FORMS': 0, 'fotos_adicionales-INITIAL_FORMS': 0,
+            **cambios,
+        }
+
+    def test_admin_optimiza_solo_al_subir_y_elimina_la_foto_reemplazada_al_confirmar(self):
+        alta = reverse('admin:productos_producto_add')
+        self.assertEqual(self.client.post(alta, self.datos_admin(foto=self.foto('bolso.jpg'))).status_code, 302)
+        producto = Producto.objects.get()
+        primera = producto.foto.name
+        almacenamiento = producto.foto.storage
+        self.assertTrue(primera.endswith('.webp'))
+        with producto.foto.open('rb') as archivo:
+            contenido = archivo.read()
+        with Image.open(BytesIO(contenido)) as foto:
+            self.assertEqual(foto.format, 'WEBP')
+            self.assertEqual(foto.size, (1200, 800))
+            self.assertIsNone(foto.getexif().get(274))
+        self.assertEqual(almacenamiento.listdir('productos'), ([], [primera.split('/')[-1]]))
+
+        editar = reverse('admin:productos_producto_change', args=[producto.pk])
+        self.assertEqual(self.client.post(editar, self.datos_admin(precio=89000)).status_code, 302)
+        producto.refresh_from_db()
+        self.assertEqual(producto.precio, 89000)
+        self.assertEqual(producto.foto.name, primera)
+        with producto.foto.open('rb') as archivo:
+            self.assertEqual(archivo.read(), contenido)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            respuesta = self.client.post(editar, self.datos_admin(foto=self.foto('otro-bolso.jpg')))
+            self.assertEqual(respuesta.status_code, 302)
+            self.assertTrue(almacenamiento.exists(primera))
+
+        producto.refresh_from_db()
+        self.assertTrue(almacenamiento.exists(producto.foto.name))
+        self.assertFalse(almacenamiento.exists(primera))
+
+    def test_reemplazo_conserva_una_foto_compartida_con_la_galeria(self):
+        producto = Producto.objects.create(
+            nombre='Bolso', descripcion='Bolso de tela', precio=85000, foto=self.foto('bolso.jpg'),
+        )
+        primera = producto.foto.name
+        FotoProducto.objects.create(producto=producto, foto=primera)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            producto.foto = self.foto('nuevo.jpg')
+            producto.save(update_fields=['foto'])
+
+        self.assertNotEqual(producto.foto.name, primera)
+        self.assertTrue(producto.foto.storage.exists(primera))
+
+    def test_reemplazo_fallido_preserva_el_archivo_original(self):
+        producto = Producto.objects.create(
+            nombre='Bolso', descripcion='Bolso de tela', precio=85000, foto=self.foto('bolso.jpg'),
+        )
+        primera = producto.foto.name
+        producto.foto = self.foto('reemplazo.jpg')
+
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            with self.assertRaises(IntegrityError):
+                producto.save(force_insert=True)
+
+        producto.refresh_from_db()
+        self.assertEqual(producto.foto.name, primera)
+        self.assertEqual(producto.foto.storage.listdir('productos'), ([], [primera.split('/')[-1]]))
+        self.assertEqual(callbacks, [])
+
+
+class PaginacionCatalogoTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        productos = Producto.objects.bulk_create([
+            Producto(nombre=f'Artículo {numero}', descripcion='Descripción', precio=25000, foto='productos/prueba.jpg')
+            for numero in range(1, 28)
+        ])
+        cls.orden = [producto.pk for producto in reversed(productos)]
+
+    def test_catalogo_envia_doce_por_tanda_y_ofrece_paginacion_normal(self):
+        url = reverse('productos:catalogo')
+        portada = self.client.get(url)
+        self.assertEqual([producto.pk for producto in portada.context['pagina']], self.orden[:12])
+        self.assertContains(portada, 'data-producto=', count=12)
+        self.assertContains(portada, 'loading="lazy"', count=11)
+        self.assertContains(portada, 'href="?page=2"')
+
+        normal = self.client.get(url, {'page': 2})
+        self.assertTemplateUsed(normal, 'productos/catalogo.html')
+        self.assertContains(normal, 'Productos anteriores')
+        self.assertContains(normal, 'data-producto=', count=12)
+        self.assertEqual([producto.pk for producto in normal.context['pagina']], self.orden[12:24])
+
+        ultima = self.client.get(url, {'page': 3}, headers={'X-Catalogo-Parcial': '1'})
+        self.assertTemplateNotUsed(ultima, 'productos/catalogo.html')
+        self.assertContains(ultima, 'data-producto=', count=3)
+        self.assertNotContains(ultima, 'data-mas-productos')
+        self.assertEqual([producto.pk for producto in ultima.context['pagina']], self.orden[24:])
+        self.assertIn('X-Catalogo-Parcial', ultima.headers['Vary'])
+
+
+class TiposProductoTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.vendedora = get_user_model().objects.create_superuser('tipos', password='clave-de-prueba')
+        cls.vasos = TipoProducto.objects.create(nombre='Vasos')
+        cls.perfumes = TipoProducto.objects.create(nombre='Perfumes')
+        cls.articulo = Producto.objects.create(
+            nombre='Vaso de vidrio', descripcion='Descripción del vaso.', precio=45000,
+            foto='productos/vaso.webp',
+        )
+
+    def datos_edicion(self, **cambios):
+        return {
+            'nombre': self.articulo.nombre, 'descripcion': self.articulo.descripcion,
+            'precio': self.articulo.precio, 'disponible': 'on',
+            'zoom': 100, 'posicion_x': 50, 'posicion_y': 50,
+            'galeria-TOTAL_FORMS': 0, 'galeria-INITIAL_FORMS': 0,
+            **cambios,
+        }
+
+    def test_panel_permite_elegir_crear_y_reutilizar_tipos(self):
+        self.client.force_login(self.vendedora)
+        editar = reverse('productos:panel:editar', args=[self.articulo.pk])
+        panel = reverse('productos:panel:productos')
+
+        self.assertRedirects(self.client.post(editar, self.datos_edicion(tipo=self.vasos.pk)), panel)
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.tipo, self.vasos)
+
+        respuesta = self.client.post(editar, self.datos_edicion(tipo=self.vasos.pk, tipo_nuevo='  Edición   limitada  '))
+        self.assertRedirects(respuesta, panel)
+        self.articulo.refresh_from_db()
+        nuevo = self.articulo.tipo
+        self.assertEqual(nuevo.nombre, 'Edición limitada')
+
+        respuesta = self.client.post(editar, self.datos_edicion(tipo_nuevo='EDICIÓN LIMITADA'))
+        self.assertRedirects(respuesta, panel)
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.tipo, nuevo)
+        self.assertEqual(TipoProducto.objects.count(), 3)
+        self.assertEqual(self.articulo.foto.name, 'productos/vaso.webp')
+
+        ficha = self.client.get(self.articulo.get_absolute_url())
+        self.assertContains(ficha, 'class="ficha-tipo"')
+        self.assertContains(ficha, f'?tipo={nuevo.pk}')
+        self.assertContains(ficha, 'Descripción del vaso.')
+
+    def test_producto_invalido_no_crea_tipos(self):
+        self.client.force_login(self.vendedora)
+        editar = reverse('productos:panel:editar', args=[self.articulo.pk])
+        respuesta = self.client.post(editar, self.datos_edicion(precio=-1, tipo_nuevo='Pods'))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn('precio', respuesta.context['form'].errors)
+        self.assertFalse(TipoProducto.objects.filter(nombre='Pods').exists())
+
+    def test_catalogo_y_panel_filtran_y_la_siguiente_tanda_conserva_el_tipo(self):
+        vasos = Producto.objects.bulk_create([
+            Producto(nombre=f'Vaso {n}', descripcion='Descripción', precio=25000,
+                     foto='productos/vaso.webp', tipo=self.vasos)
+            for n in range(13)
+        ])
+        Producto.objects.create(nombre='Vaso 13 de otro tipo', descripcion='Descripción', precio=35000,
+                                foto='productos/perfume.webp', tipo=self.perfumes)
+        catalogo = reverse('productos:catalogo')
+        primera = self.client.get(catalogo, {'tipo': self.vasos.pk})
+        self.assertEqual([p.pk for p in primera.context['pagina']], [p.pk for p in reversed(vasos[1:])])
+        self.assertContains(primera, f'?tipo={self.vasos.pk}&amp;page=2')
+
+        segunda = self.client.get(catalogo, {'tipo': self.vasos.pk, 'page': 2},
+                                  headers={'X-Catalogo-Parcial': '1'})
+        self.assertEqual([p.pk for p in segunda.context['pagina']], [vasos[0].pk])
+
+        self.client.force_login(self.vendedora)
+        panel = self.client.get(reverse('productos:panel:productos'), {'q': 'Vaso 1', 'tipo': self.vasos.pk})
+        self.assertEqual({p.nombre for p in panel.context['productos']}, {'Vaso 1', 'Vaso 10', 'Vaso 11', 'Vaso 12'})

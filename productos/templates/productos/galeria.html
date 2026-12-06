@@ -1,0 +1,22 @@
+{% with adicionales=producto.fotos_adicionales.all %}
+  <section class="ficha-galeria" aria-label="Fotos del producto" data-galeria>
+    <div class="galeria-fotos" data-galeria-fotos>
+      {% include 'productos/foto.html' with imagen=producto archivo=producto.foto clase='ficha-foto' texto=producto.nombre only %}
+      {% for imagen in adicionales %}
+        {% include 'productos/foto.html' with imagen=imagen archivo=imagen.foto clase='ficha-foto' texto=producto.nombre diferida=True only %}
+      {% endfor %}
+    </div>
+    {% if adicionales %}
+      <div class="galeria-miniaturas" role="group" aria-label="Elegir una foto" data-galeria-miniaturas hidden>
+        <button type="button" aria-pressed="true" aria-label="Ver foto principal">
+          {% include 'productos/foto.html' with imagen=producto archivo=producto.foto diferida=True only %}
+        </button>
+        {% for imagen in adicionales %}
+          <button type="button" aria-pressed="false" aria-label="Ver foto {{ forloop.counter|add:1 }}">
+            {% include 'productos/foto.html' with imagen=imagen archivo=imagen.foto diferida=True only %}
+          </button>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </section>
+{% endwith %}
