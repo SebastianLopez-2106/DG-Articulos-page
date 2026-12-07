@@ -1,14 +1,21 @@
+from django.contrib import messages
 from django.contrib.auth.mixins import UserPassesTestMixin
 from django.contrib.auth.views import LoginView, LogoutView
 from django.contrib.messages.views import SuccessMessageMixin
 from django.db import transaction
+from django.db.models import F
+from django.shortcuts import redirect
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
-from django.views.generic import CreateView, DeleteView, ListView, UpdateView
+from django.views.generic import CreateView, DeleteView, FormView, ListView, UpdateView
 
-from .forms import AccesoVendedoraForm, FiltroTipoProductoForm, GaleriaProductoFormSet, ProductoForm
-from .models import Producto, TipoProducto, clave_tipo
+from .busqueda import buscar_productos
+from .forms import (
+    AccesoVendedoraForm, FiltroTipoProductoForm, GaleriaProductoFormSet,
+    NuevoTipoProductoForm, OrdenPanelProductosForm, ProductoForm,
+)
+from .models import Producto, TipoProducto
 
 
 @method_decorator(never_cache, name='dispatch')
@@ -37,15 +44,56 @@ class ListarProductos(AccesoPanelMixin, ListView):
 
     def get_queryset(self):
         self.filtro_tipo = FiltroTipoProductoForm(self.request.GET)
-        productos = super().get_queryset().select_related('tipo').filter(nombre__icontains=self.busqueda)
-        return self.filtro_tipo.aplicar(productos)
+        self.orden_panel = OrdenPanelProductosForm(self.request.GET)
+        orden = self.orden_panel.cleaned_data['orden'] if self.orden_panel.is_valid() else ''
+        productos = self.filtro_tipo.aplicar(super().get_queryset().select_related('tipo'))
+        if orden == 'antiguos':
+            productos = productos.order_by(F('fecha_carga').asc(nulls_first=True), 'pk')
+        else:
+            productos = productos.order_by(F('fecha_carga').desc(nulls_last=True), '-pk')
+
+        if self.busqueda:
+            return buscar_productos(
+                productos, self.busqueda, por_relevancia=not orden, incluir_nombre_parcial=True,
+            )
+        return productos
 
     def get_context_data(self, **kwargs):
-        return super().get_context_data(filtro_tipo=self.filtro_tipo, **kwargs)
+        return super().get_context_data(filtro_tipo=self.filtro_tipo, orden_panel=self.orden_panel, **kwargs)
 
     @property
     def busqueda(self):
-        return self.request.GET.get('q', '').strip()
+        return self.request.GET.get('q', '').strip()[:150]
+
+
+class GestionarTiposProducto(AccesoPanelMixin, FormView):
+    form_class = NuevoTipoProductoForm
+    template_name = 'productos/panel/tipos.html'
+    success_url = reverse_lazy('productos:panel:tipos')
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(tipos=TipoProducto.objects.filter(activo=True), **kwargs)
+
+    def form_valid(self, form):
+        _, agregado = TipoProducto.activar_o_crear(form.cleaned_data['nombre'])
+        if not agregado:
+            form.add_error('nombre', 'Ya existe un tipo de producto con ese nombre.')
+            return self.form_invalid(form)
+
+        messages.success(self.request, 'Tipo de producto agregado.')
+        return super().form_valid(form)
+
+
+class EliminarTipoProducto(AccesoPanelMixin, UpdateView):
+    queryset = TipoProducto.objects.filter(activo=True)
+    fields = ()
+    template_name = 'productos/panel/confirmar_eliminacion_tipo.html'
+
+    def form_valid(self, form):
+        self.object.activo = False
+        self.object.save(update_fields=['activo'])
+        messages.success(self.request, 'Tipo eliminado de las opciones. Los productos conservan su tipo.')
+        return redirect('productos:panel:tipos')
 
 
 class CambiarProductoMixin(AccesoPanelMixin, SuccessMessageMixin):
@@ -77,9 +125,7 @@ class GuardarProductoMixin(CambiarProductoMixin):
         with transaction.atomic():
             nombre_tipo = form.cleaned_data['tipo_nuevo']
             if nombre_tipo:
-                form.instance.tipo, _ = TipoProducto.objects.get_or_create(
-                    clave=clave_tipo(nombre_tipo), defaults={'nombre': nombre_tipo},
-                )
+                form.instance.tipo, _ = TipoProducto.activar_o_crear(nombre_tipo)
             respuesta = super().form_valid(form)
             galeria.instance = self.object
             galeria.save()

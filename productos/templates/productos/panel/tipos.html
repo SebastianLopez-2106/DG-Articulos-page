@@ -1,0 +1,33 @@
+{% extends 'productos/panel/base.html' %}
+
+{% block titulo %}Tipos de producto | DG Artículos{% endblock %}
+
+{% block contenido %}
+  <div class="contenedor panel panel-editor">
+    <a class="volver" href="{% url 'productos:panel:productos' %}"><span aria-hidden="true">←</span> Volver a los productos</a>
+    <div class="panel-titulo"><h1>Tipos de producto</h1></div>
+
+    {% for mensaje in messages %}<p class="panel-mensaje" role="status">{{ mensaje }}</p>{% endfor %}
+
+    <section class="panel-superficie panel-inventario" aria-label="Gestionar tipos de producto">
+      <form class="panel-formulario panel-formulario-tipo" method="post">
+        {% csrf_token %}
+        <div class="panel-busqueda-campo">{{ form.nombre.as_field_group }}</div>
+        <button class="boton boton-principal" type="submit">Agregar tipo</button>
+      </form>
+
+      {% if tipos %}
+        <ul class="panel-lista">
+          {% for tipo in tipos %}
+            <li class="panel-fila-tipo">
+              <span>{{ tipo.nombre }}</span>
+              <a class="boton boton-secundario boton-eliminar" href="{% url 'productos:panel:eliminar_tipo' tipo.pk %}" aria-label="Eliminar {{ tipo.nombre }}">Eliminar</a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="panel-vacio">Todavía no hay tipos de producto disponibles.</p>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

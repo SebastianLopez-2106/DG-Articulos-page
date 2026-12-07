@@ -103,6 +103,20 @@
 
 .panel-fila:last-child { padding-bottom: .15rem; }
 
+.panel-fila-tipo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  padding-block: .75rem;
+  border-top: 1px solid var(--borde);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.panel-fila-tipo:last-child { padding-bottom: 0; }
+
 .panel-miniatura {
   display: block;
   width: 3.5rem;
@@ -119,7 +133,7 @@
 
 .panel-producto-info a { text-underline-offset: .2em; }
 .panel-producto-info p { margin-top: .25rem; }
-.panel-tipo-etiqueta { color: var(--texto-suave); font-size: .875rem; overflow-wrap: anywhere; }
+.panel-tipo-etiqueta, .panel-fecha-carga { color: var(--texto-suave); font-size: .875rem; overflow-wrap: anywhere; }
 .panel-estado { grid-column: 2; }
 .panel-fila .panel-acciones { grid-column: 2; }
 
@@ -150,6 +164,14 @@
   display: grid;
   gap: 1rem;
   margin-top: 1.4rem;
+}
+
+.panel-formulario-tipo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .75rem;
+  margin-top: 0;
 }
 
 .panel-formulario textarea { resize: vertical; }

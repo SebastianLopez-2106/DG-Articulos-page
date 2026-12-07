@@ -7,9 +7,9 @@ from django.core.files.base import ContentFile
 from PIL import Image, ImageOps
 
 
-LADO_MAXIMO = 1200
-TAMANO_OBJETIVO = 250_000
-CALIDADES = (90, 85, 80, 75, 70)
+LADO_MAXIMO = 1080
+TAMANO_OBJETIVO = 150_000
+CALIDADES = (85, 80, 75, 70)
 
 
 def codificar_webp(foto, salida, calidad, perfil):

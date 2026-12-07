@@ -27,13 +27,20 @@ def costo_coincidencia(termino, campo):
     return None
 
 
-def buscar_productos(productos, consulta):
+def buscar_productos(productos, consulta, *, por_relevancia=True, incluir_nombre_parcial=False):
     terminos = set(palabras(consulta))
-    if not terminos:
+    nombre_parcial = consulta.casefold() if incluir_nombre_parcial else ''
+    if not terminos and not nombre_parcial:
         return []
 
     resultados = []
     for producto in productos.select_related('tipo').iterator():
+        if nombre_parcial and nombre_parcial in producto.nombre.casefold():
+            resultados.append((0, -producto.pk, producto))
+            continue
+        if not terminos:
+            continue
+
         campos = (
             palabras(producto.nombre),
             palabras(producto.tipo.nombre) if producto.tipo else [],
@@ -52,4 +59,6 @@ def buscar_productos(productos, consulta):
         else:
             resultados.append((costo_total, -producto.pk, producto))
 
-    return [producto for _, _, producto in sorted(resultados)]
+    if por_relevancia:
+        resultados.sort()
+    return [producto for _, _, producto in resultados]

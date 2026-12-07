@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin
 
 from .models import FotoProducto, Producto, TipoProducto
@@ -16,8 +17,16 @@ class FotoProductoInline(admin.TabularInline):
     extra = 0
 
 
+class ProductoAdminForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if 'tipo' in self.fields:
+            self.fields['tipo'].queryset = TipoProducto.para_asignar(self.instance.tipo_id)
+
+
 @admin.register(Producto)
 class ProductoAdmin(admin.ModelAdmin):
+    form = ProductoAdminForm
     inlines = (FotoProductoInline,)
     list_display = ('nombre', 'tipo', 'precio', 'disponible')
     list_editable = ('disponible',)

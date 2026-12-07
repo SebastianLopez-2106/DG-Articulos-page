@@ -8,7 +8,10 @@
         <h1>Productos de la tienda</h1>
         <p>{{ paginator.count }} {% if view.busqueda or filtro_tipo.cleaned_data.tipo %}en esta búsqueda{% elif paginator.count == 1 %}producto en el catálogo{% else %}productos en el catálogo{% endif %}</p>
       </div>
-      <a class="boton boton-principal" href="{% url 'productos:panel:crear' %}"><span aria-hidden="true">+</span> Nuevo producto</a>
+      <div class="panel-acciones">
+        <a class="boton boton-secundario" href="{% url 'productos:panel:tipos' %}">Tipos de producto</a>
+        <a class="boton boton-principal" href="{% url 'productos:panel:crear' %}"><span aria-hidden="true">+</span> Nuevo producto</a>
+      </div>
     </div>
 
     {% for mensaje in messages %}<p class="panel-mensaje" role="status">{{ mensaje }}</p>{% endfor %}
@@ -16,13 +19,15 @@
     <section class="panel-superficie panel-inventario" aria-label="Inventario de productos">
       <form class="panel-busqueda" method="get" role="search">
         <div class="panel-busqueda-campo">
-          <label for="buscar-producto">Buscar por nombre</label>
-          <input id="buscar-producto" type="search" name="q" value="{{ view.busqueda }}">
+          <label for="buscar-producto">Buscar productos</label>
+          <input id="buscar-producto" type="search" name="q" value="{{ view.busqueda }}"
+                 placeholder="Nombre, tipo o descripción" maxlength="150" enterkeyhint="search">
         </div>
         <div class="panel-busqueda-campo">{{ filtro_tipo.tipo.as_field_group }}</div>
+        <div class="panel-busqueda-campo">{{ orden_panel.orden.as_field_group }}</div>
         <div class="panel-acciones">
           <button class="boton boton-secundario" type="submit">Buscar</button>
-          {% if view.busqueda or filtro_tipo.tipo.value %}<a class="boton boton-secundario" href="{% url 'productos:panel:productos' %}">Limpiar</a>{% endif %}
+          {% if view.busqueda or filtro_tipo.tipo.value or orden_panel.orden.value %}<a class="boton boton-secundario" href="{% url 'productos:panel:productos' %}">Limpiar</a>{% endif %}
         </div>
       </form>
 
@@ -35,6 +40,9 @@
                 <h2><a href="{{ producto.get_absolute_url }}">{{ producto.nombre }}</a></h2>
                 <p class="precio">Gs. {{ producto.precio|intcomma }}</p>
                 {% if producto.tipo %}<p class="panel-tipo-etiqueta">{{ producto.tipo }}</p>{% endif %}
+                {% if producto.fecha_carga %}
+                  <p class="panel-fecha-carga">Cargado el <time datetime="{{ producto.fecha_carga|date:'c' }}">{{ producto.fecha_carga|date:'d/m/Y' }}</time></p>
+                {% endif %}
               </div>
               <div class="panel-estado">{% include 'productos/disponibilidad.html' %}</div>
               <div class="panel-acciones">

@@ -8,8 +8,33 @@ const campoEnMismaFila = window.matchMedia('(min-width: 26rem)');
 const permiteMovimiento = window.matchMedia('(prefers-reduced-motion: no-preference)');
 const cuadricula = document.querySelector('[data-cuadricula-catalogo]');
 const enlace = document.querySelector('[data-mas-productos]');
+const paginaInicial = Number(cuadricula.dataset.pagina);
+let ultimaPagina = paginaInicial;
+let prepararPaginacion;
 let animacionBusqueda;
 let entradas;
+
+cuadricula.addEventListener('click', (evento) => {
+  const tarjeta = evento.target.closest('.tarjeta-enlace');
+  if (!tarjeta || evento.defaultPrevented || evento.button || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
+
+  const regreso = {
+    url: location.href,
+    pagina: ultimaPagina,
+    y: window.scrollY,
+    tarjeta: tarjeta.closest('[data-producto]').id,
+    textoBusqueda: campoBusqueda.value,
+    buscadorAbierto: pantallaCompacta.matches && !zonaBusqueda.hidden,
+  };
+  // Si el navegador descarta el documento, Django podrá reproducir la primera tanda.
+  const url = new URL(location.href);
+  if (cuadricula.dataset.mezcla) {
+    url.searchParams.set('page', paginaInicial);
+    url.searchParams.set('mezcla', cuadricula.dataset.mezcla);
+  }
+  history.replaceState({ ...history.state, regresoCatalogo: regreso }, '', url);
+  history.scrollRestoration = 'manual';
+});
 
 function mostrarBuscador(mostrar) {
   zonaBusqueda.hidden = !mostrar;
@@ -81,6 +106,12 @@ pantallaCompacta.addEventListener('change', ajustarBuscador);
 campoEnMismaFila.addEventListener('change', ajustarBuscador);
 ajustarBuscador();
 
+const filtrosCatalogo = document.querySelector('.filtro-catalogo');
+if (filtrosCatalogo?.requestSubmit) {
+  filtrosCatalogo.addEventListener('change', () => filtrosCatalogo.requestSubmit());
+  filtrosCatalogo.querySelector('button[type="submit"]').hidden = true;
+}
+
 if (permiteMovimiento.matches && 'IntersectionObserver' in window) {
   entradas = new IntersectionObserver((cambios, instancia) => {
     for (const { isIntersecting, target } of cambios) {
@@ -107,7 +138,7 @@ if (cuadricula && enlace && 'IntersectionObserver' in window) {
     if (cambios.some((cambio) => cambio.isIntersecting)) cargarProductos();
   }, { rootMargin: '240px 0px' });
 
-  async function cargarProductos() {
+  async function cargarProductos(observar = true) {
     if (cargando || enlace.hidden) return;
 
     cargando = true;
@@ -138,15 +169,17 @@ if (cuadricula && enlace && 'IntersectionObserver' in window) {
         primerEnlace ||= tarjeta.querySelector('a');
       }
       cuadricula.append(nuevas);
+      ultimaPagina = Number(tanda.dataset.pagina);
 
       if (primerEnlace && document.activeElement === enlace) primerEnlace.focus();
       if (proximaUrl && proximaUrl !== enlace.href) {
         enlace.href = proximaUrl;
-        detectarFinal.observe(enlace);
+        if (observar) detectarFinal.observe(enlace);
       } else {
         enlace.hidden = true;
       }
       estado.textContent = '';
+      return true;
     } catch {
       estado.textContent = 'No se pudieron cargar más productos. Usá «Ver más productos» para reintentar.';
     } finally {
@@ -161,5 +194,26 @@ if (cuadricula && enlace && 'IntersectionObserver' in window) {
     evento.preventDefault();
     cargarProductos();
   });
-  detectarFinal.observe(enlace);
+  prepararPaginacion = async (pagina) => {
+    while (ultimaPagina < pagina && !enlace.hidden) {
+      if (!await cargarProductos(false)) return;
+    }
+    if (!enlace.hidden) detectarFinal.observe(enlace);
+  };
 }
+
+window.addEventListener('pageshow', async (evento) => {
+  const desdeHistorial = evento.persisted || performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+  const regreso = desdeHistorial && history.state?.regresoCatalogo;
+  if (regreso) {
+    campoBusqueda.value = regreso.textoBusqueda;
+    if (pantallaCompacta.matches) mostrarBuscador(regreso.buscadorAbierto);
+  }
+  await prepararPaginacion?.(regreso ? regreso.pagina : paginaInicial);
+  if (regreso) {
+    document.getElementById(regreso.tarjeta)?.querySelector('a')?.focus({ preventScroll: true });
+    window.scrollTo({ top: regreso.y, behavior: 'instant' });
+    history.replaceState({ ...history.state, regresoCatalogo: null }, '', regreso.url);
+    history.scrollRestoration = 'auto';
+  }
+});

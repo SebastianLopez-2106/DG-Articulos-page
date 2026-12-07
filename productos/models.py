@@ -4,6 +4,7 @@ from unicodedata import normalize
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, router, transaction
+from django.db.models import Q
 from django.urls import reverse
 
 from .imagenes import optimizar_foto
@@ -21,6 +22,7 @@ def clave_tipo(nombre):
 class TipoProducto(models.Model):
     nombre = models.CharField(max_length=80)
     clave = models.CharField(max_length=240, unique=True, editable=False)
+    activo = models.BooleanField(default=True)
 
     class Meta:
         ordering = ['nombre', 'pk']
@@ -29,6 +31,20 @@ class TipoProducto(models.Model):
 
     def __str__(self):
         return self.nombre
+
+    @classmethod
+    def para_asignar(cls, tipo_actual_id):
+        return cls.objects.filter(Q(activo=True) | Q(pk=tipo_actual_id))
+
+    @classmethod
+    def activar_o_crear(cls, nombre):
+        tipo, nuevo = cls.objects.get_or_create(clave=clave_tipo(nombre), defaults={'nombre': nombre})
+        if tipo.activo:
+            return tipo, nuevo
+
+        activados = cls.objects.filter(pk=tipo.pk, activo=False).update(activo=True)
+        tipo.activo = True
+        return tipo, bool(activados)
 
     def clean(self):
         super().clean()
@@ -105,13 +121,14 @@ class EncuadreFoto(models.Model):
 class Producto(EncuadreFoto):
     nombre = models.CharField(max_length=150)
     tipo = models.ForeignKey(
-        TipoProducto, on_delete=models.SET_NULL, blank=True, null=True,
+        TipoProducto, on_delete=models.PROTECT, blank=True, null=True,
         related_name='productos', verbose_name='tipo de producto',
     )
     descripcion = models.TextField('descripción')
     foto = models.ImageField(upload_to='productos/')
     precio = models.PositiveBigIntegerField('precio en guaraníes')
     disponible = models.BooleanField(default=True)
+    fecha_carga = models.DateTimeField('fecha de carga', auto_now_add=True, null=True)
 
     class Meta:
         ordering = ['-pk']

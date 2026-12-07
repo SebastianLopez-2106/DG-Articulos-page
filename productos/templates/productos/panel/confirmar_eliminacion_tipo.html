@@ -1,0 +1,18 @@
+{% extends 'productos/panel/base.html' %}
+
+{% block titulo %}Eliminar tipo de producto | DG Artículos{% endblock %}
+
+{% block contenido %}
+  <div class="contenedor panel panel-editor">
+    <a class="volver" href="{% url 'productos:panel:tipos' %}"><span aria-hidden="true">←</span> Volver a los tipos</a>
+    <section class="panel-superficie panel-editor-interior panel-confirmacion">
+      <h1>¿Eliminar tipo de producto?</h1>
+      <p>«{{ object.nombre }}» se quitará de las opciones para asignar y filtrar. Los productos que ya lo usan conservarán su tipo.</p>
+      <form class="panel-acciones" method="post">
+        {% csrf_token %}
+        <a class="boton boton-secundario" href="{% url 'productos:panel:tipos' %}">Cancelar</a>
+        <button class="boton boton-peligro" type="submit">Eliminar tipo</button>
+      </form>
+    </section>
+  </div>
+{% endblock %}

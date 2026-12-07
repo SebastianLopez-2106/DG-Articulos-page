@@ -1,11 +1,16 @@
+from datetime import timedelta
 from io import BytesIO
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
+from django.db.models.deletion import ProtectedError
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.html import escape
 from PIL import Image
 
 from .models import FotoProducto, Producto, TipoProducto
@@ -167,7 +172,7 @@ class OptimizacionFotosTests(TestCase):
             contenido = archivo.read()
         with Image.open(BytesIO(contenido)) as foto:
             self.assertEqual(foto.format, 'WEBP')
-            self.assertEqual(foto.size, (1200, 800))
+            self.assertEqual(foto.size, (1080, 720))
             self.assertIsNone(foto.getexif().get(274))
         self.assertEqual(almacenamiento.listdir('productos'), ([], [primera.split('/')[-1]]))
 
@@ -226,28 +231,53 @@ class PaginacionCatalogoTests(TestCase):
             Producto(nombre=f'Artículo {numero}', descripcion='Descripción', precio=25000, foto='productos/prueba.jpg')
             for numero in range(1, 28)
         ])
-        cls.orden = [producto.pk for producto in reversed(productos)]
+        cls.ids = [producto.pk for producto in productos]
 
     def test_catalogo_envia_doce_por_tanda_y_ofrece_paginacion_normal(self):
         url = reverse('productos:catalogo')
-        portada = self.client.get(url)
-        self.assertEqual([producto.pk for producto in portada.context['pagina']], self.orden[:12])
+        with patch('productos.views.token_hex', side_effect=['a' * 16, 'b' * 16]):
+            portada = self.client.get(url)
+            recarga = self.client.get(url)
+        primeros = [producto.pk for producto in portada.context['pagina']]
+        self.assertNotEqual(primeros, [producto.pk for producto in recarga.context['pagina']])
+        mezcla = portada.context['mezcla']
         self.assertContains(portada, 'data-producto=', count=12)
         self.assertContains(portada, 'loading="lazy"', count=11)
-        self.assertContains(portada, 'href="?page=2"')
+        self.assertContains(portada, f'href="?page=2&amp;mezcla={mezcla}"')
 
-        normal = self.client.get(url, {'page': 2})
+        normal = self.client.get(url, {'page': 2, 'mezcla': mezcla})
         self.assertTemplateUsed(normal, 'productos/catalogo.html')
-        self.assertContains(normal, 'Productos anteriores')
+        self.assertContains(normal, f'href="?page=1&amp;mezcla={mezcla}"')
         self.assertContains(normal, 'data-producto=', count=12)
-        self.assertEqual([producto.pk for producto in normal.context['pagina']], self.orden[12:24])
+        regreso = self.client.get(url, {'page': 1, 'mezcla': mezcla})
+        self.assertEqual([producto.pk for producto in regreso.context['pagina']], primeros)
 
-        ultima = self.client.get(url, {'page': 3}, headers={'X-Catalogo-Parcial': '1'})
+        ultima = self.client.get(url, {'page': 3, 'mezcla': mezcla}, headers={'X-Catalogo-Parcial': '1'})
         self.assertTemplateNotUsed(ultima, 'productos/catalogo.html')
         self.assertContains(ultima, 'data-producto=', count=3)
         self.assertNotContains(ultima, 'data-mas-productos')
-        self.assertEqual([producto.pk for producto in ultima.context['pagina']], self.orden[24:])
+        todos = primeros + [p.pk for p in normal.context['pagina']] + [p.pk for p in ultima.context['pagina']]
+        self.assertCountEqual(todos, self.ids)
         self.assertIn('X-Catalogo-Parcial', ultima.headers['Vary'])
+
+    def test_precio_ordena_antes_de_paginar_con_tipo_y_busqueda(self):
+        tipo = TipoProducto.objects.create(nombre='Vasos')
+        baratos, caros = self.ids[:14:2], self.ids[1:14:2]
+        Producto.objects.filter(pk__in=baratos).update(tipo=tipo, precio=9000, nombre='Regalo', descripcion='Artículo')
+        Producto.objects.filter(pk__in=caros).update(tipo=tipo, precio=100000)
+        otro = self.ids[14]
+        Producto.objects.filter(pk=otro).update(tipo=tipo, precio=18000, nombre='Copa')
+        url = reverse('productos:catalogo')
+        for orden, primero, ultimo in [('asc', baratos, caros), ('desc', caros, baratos)]:
+            for consulta, intermedios in [('', [otro]), ('articlo', [])]:
+                with self.subTest(orden=orden, consulta=consulta):
+                    parametros = {'tipo': tipo.pk, 'precio': orden, 'q': consulta}
+                    primera = self.client.get(url, parametros)
+                    self.assertContains(primera, f'name="precio" value="{orden}"')
+                    self.assertContains(primera, f'precio={orden}&amp;q={consulta}&amp;page=2')
+                    segunda = self.client.get(url, {**parametros, 'page': 2}, headers={'X-Catalogo-Parcial': '1'})
+                    ids = [p.pk for respuesta in (primera, segunda) for p in respuesta.context['pagina']]
+                    self.assertEqual(ids, primero + intermedios + ultimo)
 
 
 class BusquedaCatalogoTests(TestCase):
@@ -261,6 +291,16 @@ class BusquedaCatalogoTests(TestCase):
         cls.otro = Producto.objects.create(
             nombre='Collar', descripcion='Adorno de ámbar', precio=30000, foto='productos/collar.webp',
         )
+
+    def test_ficha_vuelve_a_la_tanda_filtrada_y_a_la_tarjeta(self):
+        filtros = {'q': 'Ámbar & vidrio', 'tipo': self.vasos.pk, 'precio': 'asc', 'page': 1}
+        catalogo = reverse('productos:catalogo')
+        listado = self.client.get(catalogo, filtros)
+        ficha = reverse('productos:detalle', args=[self.ambar.pk], query=filtros)
+        self.assertContains(listado, f'href="{escape(ficha)}"')
+        regreso = reverse('productos:catalogo', query=filtros, fragment=f'producto-{self.ambar.pk}')
+        self.assertEqual(self.client.get(ficha).context['volver_catalogo'], regreso)
+        self.assertEqual(self.client.get(self.ambar.get_absolute_url()).context['volver_catalogo'], catalogo)
 
     def test_busca_en_tres_campos_con_tildes_y_errores(self):
         for consulta, esperados in [
@@ -288,6 +328,70 @@ class BusquedaCatalogoTests(TestCase):
         self.assertEqual(resultados, [self.ambar, *reversed(copas)])
 
 
+class BusquedaPanelTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.vendedora = get_user_model().objects.create_superuser('busqueda-panel')
+        cls.vasos = TipoProducto.objects.create(nombre='Vasos')
+        cls.ambar = Producto.objects.create(
+            nombre='Ámbar', tipo=cls.vasos, descripcion='Vidrio templado',
+            precio=25000, foto='productos/ambar.webp',
+        )
+        cls.copa = Producto.objects.create(
+            nombre='Copa', tipo=cls.vasos, descripcion='De color ámbar',
+            precio=30000, foto='productos/copa.webp',
+        )
+
+    def setUp(self):
+        self.client.force_login(self.vendedora)
+        self.url = reverse('productos:panel:productos')
+
+    def test_busca_con_errores_en_nombre_tipo_y_descripcion(self):
+        for consulta, esperados in [
+            ('amabr', [self.ambar, self.copa]),
+            ('vsaos', [self.copa, self.ambar]),
+            ('vidro templdao', [self.ambar]),
+            ('ambar vassos', [self.ambar, self.copa]),
+        ]:
+            with self.subTest(consulta=consulta):
+                respuesta = self.client.get(self.url, {'q': consulta})
+                self.assertEqual(list(respuesta.context['productos']), esperados)
+
+    def test_orden_por_fecha_con_busqueda_y_tipo(self):
+        ahora = timezone.now()
+        self.assertIsNotNone(self.ambar.fecha_carga)
+        Producto.objects.filter(pk=self.ambar.pk).update(fecha_carga=ahora)
+        Producto.objects.filter(pk=self.copa.pk).update(fecha_carga=ahora - timedelta(days=1))
+        anterior = Producto.objects.create(
+            nombre='Jarra', tipo=self.vasos, descripcion='De color ámbar',
+            precio=32000, foto='productos/jarra.webp',
+        )
+        Producto.objects.filter(pk=anterior.pk).update(fecha_carga=None)
+        for orden, esperados in [
+            ('recientes', [self.ambar, self.copa, anterior]),
+            ('antiguos', [anterior, self.copa, self.ambar]),
+        ]:
+            with self.subTest(orden=orden):
+                respuesta = self.client.get(self.url, {'q': 'amabr', 'tipo': self.vasos.pk, 'orden': orden})
+                self.assertEqual(list(respuesta.context['productos']), esperados)
+
+        catalogo = self.client.get(reverse('productos:catalogo'), {'q': 'amabr', 'orden': 'antiguos'})
+        self.assertEqual(list(catalogo.context['pagina']), [self.ambar, anterior, self.copa])
+        self.assertNotContains(catalogo, 'name="orden"')
+
+    def test_paginacion_conserva_busqueda_tipo_y_orden(self):
+        copas = Producto.objects.bulk_create([
+            Producto(nombre=f'Copa {n}', tipo=self.vasos, descripcion='De color ámbar',
+                     precio=15000, foto='productos/copa.webp') for n in range(13)
+        ])
+        filtros = {'q': 'amabr', 'tipo': self.vasos.pk, 'orden': 'antiguos'}
+        primera = self.client.get(self.url, filtros)
+        self.assertContains(primera, f'?q=amabr&amp;tipo={self.vasos.pk}&amp;orden=antiguos&amp;page=2')
+        segunda = self.client.get(self.url, {**filtros, 'page': 2})
+        resultados = list(primera.context['productos']) + list(segunda.context['productos'])
+        self.assertEqual(resultados, [self.ambar, self.copa, *copas])
+
+
 class TiposProductoTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -307,6 +411,61 @@ class TiposProductoTests(TestCase):
             'galeria-TOTAL_FORMS': 0, 'galeria-INITIAL_FORMS': 0,
             **cambios,
         }
+
+    def test_panel_agrega_tipos_y_evita_duplicados_por_nombre(self):
+        self.client.force_login(self.vendedora)
+        lista = reverse('productos:panel:tipos')
+        self.assertContains(self.client.get(reverse('productos:panel:productos')), f'href="{lista}"')
+        self.assertRedirects(self.client.post(lista, {'nombre': '  Perfumes   sólidos  '}), lista)
+        self.assertContains(self.client.get(lista), '<span>Perfumes sólidos</span>', html=True)
+        self.assertEqual(TipoProducto.objects.get(clave='perfumes sólidos').nombre, 'Perfumes sólidos')
+        duplicado = self.client.post(lista, {'nombre': 'PERFUMES SÓLIDOS'})
+        self.assertContains(duplicado, 'Ya existe un tipo de producto con ese nombre.')
+        self.assertEqual(TipoProducto.objects.filter(clave='perfumes sólidos').count(), 1)
+
+    def test_elimina_tipo_del_listado_y_conserva_las_asignaciones(self):
+        self.articulo.tipo = self.vasos
+        self.articulo.save(update_fields=['tipo'])
+        catalogo = reverse('productos:catalogo')
+        lista = reverse('productos:panel:tipos')
+        eliminar = reverse('productos:panel:eliminar_tipo', args=[self.vasos.pk])
+        editar = reverse('productos:panel:editar', args=[self.articulo.pk])
+
+        self.assertEqual(self.client.get(lista).status_code, 302)
+        self.assertEqual(self.client.post(eliminar).status_code, 302)
+        cliente = Client(enforce_csrf_checks=True)
+        cliente.force_login(self.vendedora)
+        self.assertContains(cliente.get(eliminar), 'Vasos')
+        self.assertEqual(cliente.post(eliminar).status_code, 403)
+        self.vasos.refresh_from_db()
+        self.assertTrue(self.vasos.activo)
+
+        token = cliente.cookies['csrftoken'].value
+        self.assertRedirects(cliente.post(eliminar, {'csrfmiddlewaretoken': token}), lista)
+        self.assertNotContains(cliente.get(lista), '<span>Vasos</span>', html=True)
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.tipo_id, self.vasos.pk)
+        self.assertContains(cliente.get(self.articulo.get_absolute_url()), 'Vasos')
+        portada = cliente.get(catalogo)
+        self.assertNotIn(self.vasos, portada.context['filtros'].fields['tipo'].queryset)
+        self.assertIn(self.articulo, portada.context['pagina'])
+        crear = reverse('productos:panel:crear')
+        self.assertNotIn(self.vasos, cliente.get(crear).context['form'].fields['tipo'].queryset)
+        no_asignable = cliente.post(crear, self.datos_edicion(tipo=self.vasos.pk, csrfmiddlewaretoken=token))
+        self.assertIn('tipo', no_asignable.context['form'].errors)
+        self.assertIn(self.vasos, cliente.get(editar).context['form'].fields['tipo'].queryset)
+        self.assertRedirects(cliente.post(editar, self.datos_edicion(
+            tipo=self.vasos.pk, precio=50000, csrfmiddlewaretoken=token,
+        )), reverse('productos:panel:productos'))
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.tipo_id, self.vasos.pk)
+        self.assertEqual(self.articulo.precio, 50000)
+        with self.assertRaises(ProtectedError):
+            self.vasos.delete()
+
+        self.assertRedirects(cliente.post(lista, {'nombre': 'VASOS', 'csrfmiddlewaretoken': token}), lista)
+        self.assertEqual(TipoProducto.objects.get(clave='vasos').pk, self.vasos.pk)
+        self.assertContains(cliente.get(lista), '<span>Vasos</span>', html=True)
 
     def test_panel_permite_elegir_crear_y_reutilizar_tipos(self):
         self.client.force_login(self.vendedora)
@@ -353,12 +512,12 @@ class TiposProductoTests(TestCase):
                                 foto='productos/perfume.webp', tipo=self.perfumes)
         catalogo = reverse('productos:catalogo')
         primera = self.client.get(catalogo, {'tipo': self.vasos.pk})
-        self.assertEqual([p.pk for p in primera.context['pagina']], [p.pk for p in reversed(vasos[1:])])
-        self.assertContains(primera, f'?tipo={self.vasos.pk}&amp;page=2')
+        mezcla = primera.context['mezcla']
+        self.assertContains(primera, f'?tipo={self.vasos.pk}&amp;page=2&amp;mezcla={mezcla}')
 
-        segunda = self.client.get(catalogo, {'tipo': self.vasos.pk, 'page': 2},
+        segunda = self.client.get(catalogo, {'tipo': self.vasos.pk, 'page': 2, 'mezcla': mezcla},
                                   headers={'X-Catalogo-Parcial': '1'})
-        self.assertEqual([p.pk for p in segunda.context['pagina']], [vasos[0].pk])
+        self.assertCountEqual(list(primera.context['pagina']) + list(segunda.context['pagina']), vasos)
 
         self.client.force_login(self.vendedora)
         panel = self.client.get(reverse('productos:panel:productos'), {'q': 'Vaso 1', 'tipo': self.vasos.pk})

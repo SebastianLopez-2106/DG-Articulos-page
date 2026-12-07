@@ -31,7 +31,7 @@ class EncuadreForm(forms.ModelForm):
 
 class ProductoForm(EncuadreForm):
     tipo = forms.ModelChoiceField(
-        queryset=TipoProducto.objects.all(), required=False,
+        queryset=TipoProducto.objects.none(), required=False,
         label='Tipo de producto', empty_label='Sin tipo asignado',
     )
     tipo_nuevo = forms.CharField(
@@ -48,6 +48,10 @@ class ProductoForm(EncuadreForm):
             'descripcion': forms.Textarea(attrs={'rows': 5}),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['tipo'].queryset = TipoProducto.para_asignar(self.instance.tipo_id)
+
 
 class FotoProductoForm(EncuadreForm):
     class Meta(EncuadreForm.Meta):
@@ -59,9 +63,16 @@ GaleriaProductoFormSet = inlineformset_factory(
 )
 
 
+class NuevoTipoProductoForm(forms.Form):
+    nombre = forms.CharField(
+        label='Nombre del tipo', max_length=80,
+        widget=forms.TextInput(attrs={'placeholder': 'Ej. Vasos'}),
+    )
+
+
 class FiltroTipoProductoForm(forms.Form):
     tipo = forms.ModelChoiceField(
-        queryset=TipoProducto.objects.all(), required=False,
+        queryset=TipoProducto.objects.filter(activo=True), required=False,
         label='Tipo de producto', empty_label='Todos los tipos',
     )
 
@@ -69,3 +80,30 @@ class FiltroTipoProductoForm(forms.Form):
         if self.is_valid() and self.cleaned_data['tipo']:
             return productos.filter(tipo=self.cleaned_data['tipo'])
         return productos
+
+
+class FiltroCatalogoForm(FiltroTipoProductoForm):
+    precio = forms.ChoiceField(
+        label='Orden de precio', required=False,
+        choices=(('', 'Automático'), ('asc', 'Menor a mayor'), ('desc', 'Mayor a menor')),
+    )
+
+    def aplicar(self, productos):
+        if not self.is_valid():
+            return productos.none()
+        productos = super().aplicar(productos)
+        if orden := self.cleaned_data['precio']:
+            return productos.order_by('precio' if orden == 'asc' else '-precio', 'pk')
+        return productos
+
+
+class OrdenPanelProductosForm(forms.Form):
+    orden = forms.ChoiceField(
+        label='Ordenar por',
+        choices=(
+            ('', 'Automático'),
+            ('recientes', 'Más recientes primero'),
+            ('antiguos', 'Más antiguos primero'),
+        ),
+        required=False,
+    )

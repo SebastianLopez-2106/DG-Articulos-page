@@ -505,7 +505,13 @@ h1 {
   margin-bottom: var(--separacion);
 }
 
-.filtro-catalogo-campo { flex: 1 1 11rem; min-width: 0; max-width: 19rem; }
+.filtro-catalogo-selectores {
+  display: grid;
+  grid-template-columns: minmax(0, 19rem) minmax(0, 12rem);
+  align-items: end;
+  gap: .5rem;
+  width: min(100%, 31.5rem);
+}
 
 .filtro-catalogo label {
   display: block;
@@ -523,14 +529,20 @@ h1 {
   font: inherit;
 }
 
-.filtro-catalogo select, .filtro-catalogo .boton-contacto {
+.filtro-catalogo :is(select, .boton-contacto) {
   min-height: 2.75rem;
   padding-block: .4375rem;
   border-radius: var(--radio-tarjeta);
   corner-shape: squircle;
 }
 
+.filtro-catalogo button[hidden] { display: none; }
+
 .filtro-catalogo select:focus-visible { outline-width: 2px; outline-offset: 2px; }
+
+@media (max-width: 24rem) {
+  .filtro-catalogo select { padding-inline: .5rem; font-size: .875rem; }
+}
 
 @supports (appearance: base-select) and selector(::picker(select)) {
   .filtro-catalogo select, .filtro-catalogo select::picker(select) { appearance: base-select; }
@@ -778,6 +790,27 @@ h1 {
 }
 
 .ficha-foto { background: var(--superficie); }
+
+.galeria-deslizable {
+  display: flex;
+  gap: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+  user-select: none;
+}
+
+.galeria-deslizable .ficha-foto {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.galeria-arrastre { scroll-snap-type: none; }
 
 .galeria-miniaturas {
   display: flex;

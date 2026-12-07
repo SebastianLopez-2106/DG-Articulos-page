@@ -3,17 +3,27 @@
 
 {% block titulo %}{{ producto.nombre }} | DG Artículos{% endblock %}
 
-{% block scripts %}<script src="{% static 'productos/galeria.js' %}" defer></script>{% endblock %}
+{% block scripts %}
+  <script src="{% static 'productos/galeria.js' %}" defer></script>
+  <script src="{% static 'productos/volver-catalogo.js' %}" defer></script>
+{% endblock %}
 
 {% block contenido %}
   <div class="contenedor ficha">
-    <a class="volver" href="{% url 'productos:catalogo' %}"><span aria-hidden="true">←</span> Volver al catálogo</a>
+    <a class="volver" data-volver-catalogo href="{{ volver_catalogo }}"><span aria-hidden="true">←</span> Volver al catálogo</a>
     <article class="ficha-cuadricula">
       {% include 'productos/galeria.html' with producto=producto only %}
       <div class="ficha-contenido">
         <h1>{{ producto.nombre }}</h1>
         {% if producto.tipo %}
-          <p class="ficha-tipo">Tipo de producto <a href="{% url 'productos:catalogo' %}?tipo={{ producto.tipo_id }}">{{ producto.tipo }}</a></p>
+          <p class="ficha-tipo">
+            Tipo de producto
+            {% if producto.tipo.activo %}
+              <a href="{% url 'productos:catalogo' %}?tipo={{ producto.tipo_id }}">{{ producto.tipo }}</a>
+            {% else %}
+              {{ producto.tipo }}
+            {% endif %}
+          </p>
         {% endif %}
         <div class="ficha-precio-estado">
           <p class="precio ficha-precio">Gs. {{ producto.precio|intcomma }}</p>
