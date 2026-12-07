@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
+from django.db.models import F
 from django.forms import inlineformset_factory
 
 from .models import POSICION_MAXIMA, ZOOM_MAXIMO, ZOOM_MINIMO, ZOOM_NORMAL, FotoProducto, Producto, TipoProducto
@@ -49,6 +50,7 @@ class ProductoForm(EncuadreForm):
     class Meta(EncuadreForm.Meta):
         model = Producto
         fields = ('nombre', 'tipo', 'tipo_nuevo', 'descripcion', 'precio', 'disponible', *EncuadreForm.Meta.fields)
+        labels = {'precio': 'Precio en guaraníes (opcional)'}
         widgets = {
             **EncuadreForm.Meta.widgets,
             'descripcion': forms.Textarea(attrs={'rows': 5}),
@@ -99,7 +101,9 @@ class FiltroCatalogoForm(FiltroTipoProductoForm):
             return productos.none()
         productos = super().aplicar(productos)
         if orden := self.cleaned_data['precio']:
-            return productos.order_by('precio' if orden == 'asc' else '-precio', 'pk')
+            precio = F('precio')
+            orden_precio = precio.asc(nulls_last=True) if orden == 'asc' else precio.desc(nulls_last=True)
+            return productos.order_by(orden_precio, 'pk')
         return productos
 
 

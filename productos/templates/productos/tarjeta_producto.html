@@ -1,10 +1,11 @@
 {% load humanize %}
 <article class="tarjeta" id="producto-{{ producto.pk }}" data-entrada data-producto="{{ producto.pk }}">
-  <a class="tarjeta-enlace" href="{{ producto.get_absolute_url }}{{ origen }}" aria-labelledby="nombre-{{ producto.pk }}" aria-describedby="precio-{{ producto.pk }} estado-{{ producto.pk }}">
+  <a class="tarjeta-enlace" href="{{ producto.get_absolute_url }}{{ origen }}" aria-labelledby="nombre-{{ producto.pk }}"
+     aria-describedby="{% if producto.precio != None %}precio-{{ producto.pk }} {% endif %}estado-{{ producto.pk }}">
     {% include 'productos/foto.html' with imagen=producto archivo=producto.foto clase='tarjeta-foto' diferida=diferida only %}
     <div class="tarjeta-contenido">
       <h2 id="nombre-{{ producto.pk }}">{{ producto.nombre }}</h2>
-      <p class="precio" id="precio-{{ producto.pk }}">Gs. {{ producto.precio|intcomma }}</p>
+      {% if producto.precio != None %}<p class="precio" id="precio-{{ producto.pk }}">Gs. {{ producto.precio|intcomma }}</p>{% endif %}
       <div class="tarjeta-pie">
         <div id="estado-{{ producto.pk }}">{% include 'productos/disponibilidad.html' %}</div>
         <span class="tarjeta-flecha" aria-hidden="true">→</span>

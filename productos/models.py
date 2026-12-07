@@ -132,7 +132,7 @@ class Producto(EncuadreFoto):
     )
     descripcion = models.TextField('descripción')
     foto = models.ImageField(upload_to='productos/')
-    precio = models.PositiveBigIntegerField('precio en guaraníes')
+    precio = models.PositiveBigIntegerField('precio en guaraníes', blank=True, null=True)
     disponible = models.BooleanField(default=True)
     fecha_carga = models.DateTimeField('fecha de carga', auto_now_add=True, null=True)
 

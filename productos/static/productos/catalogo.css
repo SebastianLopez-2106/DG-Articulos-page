@@ -679,7 +679,7 @@ h1 {
 .tarjeta-contenido {
   display: grid;
   flex: auto;
-  grid-template-rows: 1fr auto auto;
+  grid-template-rows: 1fr;
   gap: .5rem;
   padding: 16px;
 }

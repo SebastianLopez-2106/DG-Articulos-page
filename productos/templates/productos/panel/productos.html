@@ -39,7 +39,7 @@
               <img class="panel-miniatura" src="{{ producto.foto.url }}" alt="" loading="lazy">
               <div class="panel-producto-info">
                 <h2><a href="{{ producto.get_absolute_url }}">{{ producto.nombre }}</a></h2>
-                <p class="precio">Gs. {{ producto.precio|intcomma }}</p>
+                {% if producto.precio != None %}<p class="precio">Gs. {{ producto.precio|intcomma }}</p>{% endif %}
                 {% if producto.tipo %}<p class="panel-tipo-etiqueta">{{ producto.tipo }}</p>{% endif %}
                 <p class="panel-visitas">{{ producto.visitas_totales|intcomma }} {% if producto.visitas_totales == 1 %}visita única{% else %}visitas únicas{% endif %}</p>
                 {% if producto.fecha_carga %}

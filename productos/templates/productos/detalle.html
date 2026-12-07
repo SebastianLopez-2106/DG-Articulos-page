@@ -26,7 +26,7 @@
           </p>
         {% endif %}
         <div class="ficha-precio-estado">
-          <p class="precio ficha-precio">Gs. {{ producto.precio|intcomma }}</p>
+          {% if producto.precio != None %}<p class="precio ficha-precio">Gs. {{ producto.precio|intcomma }}</p>{% endif %}
           {% include 'productos/disponibilidad.html' %}
         </div>
         <a class="boton consulta" href="{{ whatsapp_producto }}">

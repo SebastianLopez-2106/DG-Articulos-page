@@ -177,6 +177,33 @@ class PanelFotosTests(TestCase):
         ficha = self.client.get(producto.get_absolute_url())
         self.assertContains(ficha, 'aria-label="Ver foto 3"')
 
+    def test_panel_permite_omitir_y_quitar_el_precio(self):
+        panel = reverse('productos:panel:productos')
+        datos = {**self.datos_producto(total=0), 'precio': ''}
+        crear = reverse('productos:panel:crear')
+        self.assertRedirects(self.client.post(crear, {
+            **datos, 'foto': self.archivo('portada.png'),
+        }), panel)
+
+        producto = Producto.objects.get()
+        self.assertIsNone(producto.precio)
+        catalogo = reverse('productos:catalogo')
+        portada = self.client.get(catalogo)
+        self.assertContains(portada, f'aria-describedby="estado-{producto.pk}"')
+        self.assertNotContains(portada, 'Gs.')
+        self.assertNotContains(self.client.get(panel), 'Gs.')
+        ficha = self.client.get(producto.get_absolute_url())
+        self.assertNotContains(ficha, 'Gs.')
+        self.assertContains(ficha, 'Consultar por WhatsApp')
+
+        editar = reverse('productos:panel:editar', args=[producto.pk])
+        self.assertRedirects(self.client.post(editar, {**datos, 'precio': 0}), panel)
+        self.assertContains(self.client.get(catalogo), 'Gs. 0')
+        self.assertRedirects(self.client.post(editar, datos), panel)
+        producto.refresh_from_db()
+        self.assertIsNone(producto.precio)
+        self.assertNotContains(self.client.get(catalogo), 'Gs.')
+
     def test_edita_el_encuadre_para_mostrar_fotos_verticales_completas(self):
         producto = Producto.objects.create(
             nombre='Jarra', descripcion='Hecha a mano', precio=75000, zoom=180,
@@ -367,6 +394,8 @@ class PaginacionCatalogoTests(TestCase):
         Producto.objects.filter(pk__in=caros).update(tipo=tipo, precio=100000)
         otro = self.ids[14]
         Producto.objects.filter(pk=otro).update(tipo=tipo, precio=18000, nombre='Copa')
+        sin_precio = self.ids[15:17]
+        Producto.objects.filter(pk__in=sin_precio).update(tipo=tipo, precio=None)
         url = reverse('productos:catalogo')
         for orden, primero, ultimo in [('asc', baratos, caros), ('desc', caros, baratos)]:
             for consulta, intermedios in [('', [otro]), ('articlo', [])]:
@@ -377,7 +406,7 @@ class PaginacionCatalogoTests(TestCase):
                     self.assertContains(primera, f'precio={orden}&amp;q={consulta}&amp;page=2')
                     segunda = self.client.get(url, {**parametros, 'page': 2}, headers={'X-Catalogo-Parcial': '1'})
                     ids = [p.pk for respuesta in (primera, segunda) for p in respuesta.context['pagina']]
-                    self.assertEqual(ids, primero + intermedios + ultimo)
+                    self.assertEqual(ids, primero + intermedios + ultimo + sin_precio)
 
 
 class BusquedaCatalogoTests(TestCase):
