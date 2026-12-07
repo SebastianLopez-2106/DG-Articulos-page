@@ -133,7 +133,11 @@
 
 .panel-producto-info a { text-underline-offset: .2em; }
 .panel-producto-info p { margin-top: .25rem; }
-.panel-tipo-etiqueta, .panel-fecha-carga { color: var(--texto-suave); font-size: .875rem; overflow-wrap: anywhere; }
+.panel-tipo-etiqueta, .panel-fecha-carga, .panel-visitas {
+  color: var(--texto-suave);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
 .panel-estado { grid-column: 2; }
 .panel-fila .panel-acciones { grid-column: 2; }
 

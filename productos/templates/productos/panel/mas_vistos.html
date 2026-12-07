@@ -1,0 +1,42 @@
+{% extends 'productos/panel/base.html' %}
+{% load humanize %}
+
+{% block titulo %}Más vistos de la semana | DG Artículos{% endblock %}
+
+{% block contenido %}
+  <div class="contenedor panel panel-editor">
+    <a class="volver" href="{% url 'productos:panel:productos' %}"><span aria-hidden="true">←</span> Volver a los productos</a>
+    <div class="panel-titulo">
+      <div>
+        <h1>Más vistos de la semana</h1>
+        <p>Del <time datetime="{{ semana|date:'Y-m-d' }}">{{ semana|date:'d/m/Y' }}</time>
+          al <time datetime="{{ domingo|date:'Y-m-d' }}">{{ domingo|date:'d/m/Y' }}</time></p>
+      </div>
+    </div>
+
+    <section class="panel-superficie panel-inventario" aria-label="Productos ordenados por visitas de la semana">
+      {% if productos %}
+        <ol class="panel-lista">
+          {% for producto in productos %}
+            <li class="panel-fila-tipo">
+              <div class="panel-producto-info">
+                <h2><a href="{{ producto.get_absolute_url }}">{{ producto.nombre }}</a></h2>
+              </div>
+              <span>{{ producto.visitas_semana|intcomma }} {% if producto.visitas_semana == 1 %}visita única{% else %}visitas únicas{% endif %}</span>
+            </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <p class="panel-vacio">Todavía no hay visitas registradas esta semana.</p>
+      {% endif %}
+
+      {% if is_paginated %}
+        <nav class="panel-paginacion" aria-label="Páginas de productos más vistos">
+          {% if page_obj.has_previous %}<a class="boton boton-secundario" href="{% querystring page=page_obj.previous_page_number %}">Anterior</a>{% endif %}
+          <span>Página {{ page_obj.number }} de {{ paginator.num_pages }}</span>
+          {% if page_obj.has_next %}<a class="boton boton-secundario" href="{% querystring page=page_obj.next_page_number %}">Siguiente</a>{% endif %}
+        </nav>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

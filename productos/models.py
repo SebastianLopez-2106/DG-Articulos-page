@@ -140,6 +140,20 @@ class Producto(EncuadreFoto):
         return reverse('productos:detalle', args=[self.pk])
 
 
+class VisitaProducto(models.Model):
+    producto = models.ForeignKey(Producto, on_delete=models.CASCADE, related_name='visitas')
+    visitante = models.UUIDField(editable=False)
+    ultima_semana = models.DateField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['producto', 'visitante'], name='visita_producto_visitante_unica'),
+        ]
+        indexes = [
+            models.Index(fields=['ultima_semana', 'producto'], name='visita_semana_producto_idx'),
+        ]
+
+
 class FotoProducto(EncuadreFoto):
     producto = models.ForeignKey(Producto, on_delete=models.CASCADE, related_name='fotos_adicionales')
     foto = models.ImageField(upload_to='productos/galeria/')

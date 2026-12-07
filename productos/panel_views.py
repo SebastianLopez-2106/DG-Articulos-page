@@ -1,9 +1,11 @@
+from datetime import timedelta
+
 from django.contrib import messages
 from django.contrib.auth.mixins import UserPassesTestMixin
 from django.contrib.auth.views import LoginView, LogoutView
 from django.contrib.messages.views import SuccessMessageMixin
 from django.db import transaction
-from django.db.models import F
+from django.db.models import Count, F
 from django.shortcuts import redirect
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
@@ -16,6 +18,7 @@ from .forms import (
     NuevoTipoProductoForm, OrdenPanelProductosForm, ProductoForm,
 )
 from .models import Producto, TipoProducto
+from .visitas import inicio_semana
 
 
 @method_decorator(never_cache, name='dispatch')
@@ -46,7 +49,9 @@ class ListarProductos(AccesoPanelMixin, ListView):
         self.filtro_tipo = FiltroTipoProductoForm(self.request.GET)
         self.orden_panel = OrdenPanelProductosForm(self.request.GET)
         orden = self.orden_panel.cleaned_data['orden'] if self.orden_panel.is_valid() else ''
-        productos = self.filtro_tipo.aplicar(super().get_queryset().select_related('tipo'))
+        productos = self.filtro_tipo.aplicar(
+            super().get_queryset().select_related('tipo').annotate(visitas_totales=Count('visitas')),
+        )
         if orden == 'antiguos':
             productos = productos.order_by(F('fecha_carga').asc(nulls_first=True), 'pk')
         else:
@@ -64,6 +69,24 @@ class ListarProductos(AccesoPanelMixin, ListView):
     @property
     def busqueda(self):
         return self.request.GET.get('q', '').strip()[:150]
+
+
+class ProductosMasVistos(AccesoPanelMixin, ListView):
+    model = Producto
+    template_name = 'productos/panel/mas_vistos.html'
+    context_object_name = 'productos'
+    paginate_by = 12
+
+    def get_queryset(self):
+        self.semana = inicio_semana()
+        return (
+            super().get_queryset().filter(visitas__ultima_semana=self.semana)
+            .annotate(visitas_semana=Count('visitas'))
+            .order_by('-visitas_semana', 'nombre', 'pk')
+        )
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(semana=self.semana, domingo=self.semana + timedelta(days=6), **kwargs)
 
 
 class GestionarTiposProducto(AccesoPanelMixin, FormView):

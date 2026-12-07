@@ -14,6 +14,7 @@ from django.views.decorators.vary import vary_on_headers
 from .busqueda import buscar_productos
 from .forms import FiltroCatalogoForm
 from .models import Producto
+from .visitas import registrar_visita
 
 
 @cache_control(no_cache=True)
@@ -47,15 +48,18 @@ def catalogo(request):
     })
 
 
+@cache_control(private=True, no_cache=True)
 def detalle(request, pk):
     producto = get_object_or_404(Producto.objects.select_related('tipo'), pk=pk)
     contactos = settings.CONTACTOS_CATALOGO
     mensaje = quote(f'Hola, ¿tenés disponible {producto.nombre}?', safe='')
     origen = {k: request.GET[k] for k in ('q', 'tipo', 'precio', 'page', 'mezcla') if k in request.GET}
     volver = reverse('productos:catalogo', query=origen, fragment=f'producto-{pk}' if origen else None)
-    return render(request, 'productos/detalle.html', {
+    respuesta = render(request, 'productos/detalle.html', {
         'producto': producto,
         'volver_catalogo': volver,
         'contactos': contactos,
         'whatsapp_producto': f"{contactos['whatsapp']}?text={mensaje}",
     })
+    registrar_visita(request, respuesta, producto)
+    return respuesta

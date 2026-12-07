@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from io import BytesIO
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -62,6 +62,77 @@ class AccesoPanelTests(TestCase):
         self.assertRedirects(cliente.post(eliminar, {'csrfmiddlewaretoken': token}),
                              reverse('productos:panel:productos'))
         self.assertFalse(Producto.objects.filter(pk=self.producto.pk).exists())
+
+
+class VisitasCatalogoTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.vendedora = get_user_model().objects.create_superuser('estadisticas')
+        cls.vaso = Producto.objects.create(
+            nombre='Vaso', descripcion='De vidrio', precio=20000, foto='productos/vaso.webp',
+        )
+        cls.jarra = Producto.objects.create(
+            nombre='Jarra', descripcion='De cerámica', precio=35000, foto='productos/jarra.webp',
+        )
+
+    def setUp(self):
+        self.panel = Client()
+        self.panel.force_login(self.vendedora)
+        self.inventario = reverse('productos:panel:productos')
+        self.ranking = reverse('productos:panel:mas_vistos')
+
+    def totales(self):
+        productos = self.panel.get(self.inventario).context['productos']
+        return {producto.pk: producto.visitas_totales for producto in productos}
+
+    def ranking_semanal(self):
+        productos = self.panel.get(self.ranking).context['productos']
+        return [(producto.pk, producto.visitas_semana) for producto in productos]
+
+    def test_cuenta_una_vez_por_navegador_y_producto_aunque_recargue(self):
+        url = self.vaso.get_absolute_url()
+        primera = self.client.get(url)
+        self.assertTrue(primera.cookies['dg_visitante']['httponly'])
+        self.client.get(url, {'q': 'vaso'})
+        self.client.get(url)
+        self.client.get(self.jarra.get_absolute_url())
+        Client().get(url)
+
+        self.assertEqual(self.totales(), {self.vaso.pk: 2, self.jarra.pk: 1})
+        self.assertEqual(self.ranking_semanal(), [(self.vaso.pk, 2), (self.jarra.pk, 1)])
+
+    def test_ranking_empieza_de_cero_el_lunes_y_conserva_el_total(self):
+        visitante = self.client
+        otro_visitante = Client()
+        zona = timezone.get_default_timezone()
+        domingo = datetime(2026, 12, 6, 23, 59, tzinfo=zona)
+        lunes = domingo + timedelta(minutes=1)
+
+        with patch('django.utils.timezone.now', return_value=domingo):
+            visitante.get(self.vaso.get_absolute_url())
+            otro_visitante.get(self.vaso.get_absolute_url())
+            self.assertEqual(self.ranking_semanal(), [(self.vaso.pk, 2)])
+            self.assertContains(self.panel.get(self.inventario), '2 visitas únicas')
+
+        with patch('django.utils.timezone.now', return_value=lunes):
+            self.assertEqual(self.ranking_semanal(), [])
+            self.assertEqual(self.totales()[self.vaso.pk], 2)
+            for _ in range(2):
+                visitante.get(self.vaso.get_absolute_url())
+            self.assertEqual(self.ranking_semanal(), [(self.vaso.pk, 1)])
+            self.assertEqual(self.totales()[self.vaso.pk], 2)
+
+    def test_ranking_requiere_iniciar_sesion_y_omite_precargas(self):
+        self.assertRedirects(
+            self.client.get(self.ranking),
+            f"{reverse('productos:panel:ingresar')}?next={self.ranking}",
+        )
+        url = self.vaso.get_absolute_url()
+        self.client.head(url)
+        self.client.get(url, headers={'Sec-Purpose': 'prefetch;prerender'})
+        self.client.get(reverse('productos:catalogo'))
+        self.assertEqual(self.totales()[self.vaso.pk], 0)
+        self.assertEqual(self.ranking_semanal(), [])
 
 
 class PanelFotosTests(TestCase):

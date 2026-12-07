@@ -9,6 +9,7 @@
         <p>{{ paginator.count }} {% if view.busqueda or filtro_tipo.cleaned_data.tipo %}en esta búsqueda{% elif paginator.count == 1 %}producto en el catálogo{% else %}productos en el catálogo{% endif %}</p>
       </div>
       <div class="panel-acciones">
+        <a class="boton boton-secundario" href="{% url 'productos:panel:mas_vistos' %}">Más vistos</a>
         <a class="boton boton-secundario" href="{% url 'productos:panel:tipos' %}">Tipos de producto</a>
         <a class="boton boton-principal" href="{% url 'productos:panel:crear' %}"><span aria-hidden="true">+</span> Nuevo producto</a>
       </div>
@@ -40,6 +41,7 @@
                 <h2><a href="{{ producto.get_absolute_url }}">{{ producto.nombre }}</a></h2>
                 <p class="precio">Gs. {{ producto.precio|intcomma }}</p>
                 {% if producto.tipo %}<p class="panel-tipo-etiqueta">{{ producto.tipo }}</p>{% endif %}
+                <p class="panel-visitas">{{ producto.visitas_totales|intcomma }} {% if producto.visitas_totales == 1 %}visita única{% else %}visitas únicas{% endif %}</p>
                 {% if producto.fecha_carga %}
                   <p class="panel-fecha-carga">Cargado el <time datetime="{{ producto.fecha_carga|date:'c' }}">{{ producto.fecha_carga|date:'d/m/Y' }}</time></p>
                 {% endif %}
