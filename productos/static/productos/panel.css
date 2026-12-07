@@ -271,6 +271,16 @@
 
 .panel-formulario [hidden] { display: none; }
 
+.panel-encuadre .panel-foto-completa {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  min-height: 2.75rem;
+  margin: 0;
+  cursor: pointer;
+}
+
 .panel-encuadre input[type=range] {
   width: 100%;
   min-height: 2.75rem;

@@ -4,6 +4,9 @@
   <div>{{ foto_form.foto.as_field_group }}</div>
   {% include 'productos/foto.html' with imagen=foto_form.instance archivo=foto_form.foto.initial clase='panel-vista-foto' texto='Vista previa del encuadre' vista_previa=True only %}
   <div class="panel-encuadre" data-controles-encuadre>
+    <label class="panel-foto-completa">
+      {{ foto_form.foto_completa }} {{ foto_form.foto_completa.label }}
+    </label>
     <div>{{ foto_form.zoom.as_field_group }}</div>
     <div>{{ foto_form.posicion_x.as_field_group }}</div>
     <div>{{ foto_form.posicion_y.as_field_group }}</div>

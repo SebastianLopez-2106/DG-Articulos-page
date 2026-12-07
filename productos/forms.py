@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 from django.forms import inlineformset_factory
 
-from .models import POSICION_MAXIMA, ZOOM_MAXIMO, ZOOM_MINIMO, FotoProducto, Producto, TipoProducto
+from .models import POSICION_MAXIMA, ZOOM_MAXIMO, ZOOM_MINIMO, ZOOM_NORMAL, FotoProducto, Producto, TipoProducto
 
 
 class AccesoVendedoraForm(AuthenticationForm):
@@ -12,19 +12,25 @@ class AccesoVendedoraForm(AuthenticationForm):
             raise self.get_invalid_login_error()
 
 
+class ControlRango(forms.widgets.Input):
+    input_type = 'range'
+
+
 class EncuadreForm(forms.ModelForm):
     class Meta:
-        fields = ('foto', 'zoom', 'posicion_x', 'posicion_y')
+        fields = ('foto', 'foto_completa', 'zoom', 'posicion_x', 'posicion_y')
         widgets = {
             'foto': forms.FileInput(attrs={'accept': 'image/*'}),
-            'zoom': forms.NumberInput(attrs={
-                'type': 'range', 'min': ZOOM_MINIMO, 'max': ZOOM_MAXIMO, 'data-encuadre': 'zoom',
+            'foto_completa': forms.CheckboxInput(attrs={'data-encuadre': 'completa'}),
+            'zoom': ControlRango(attrs={
+                'min': ZOOM_MINIMO, 'max': ZOOM_MAXIMO, 'data-encuadre': 'zoom',
+                'data-zoom-normal': ZOOM_NORMAL,
             }),
-            'posicion_x': forms.NumberInput(attrs={
-                'type': 'range', 'min': 0, 'max': POSICION_MAXIMA, 'data-encuadre': 'x',
+            'posicion_x': ControlRango(attrs={
+                'min': 0, 'max': POSICION_MAXIMA, 'data-encuadre': 'x',
             }),
-            'posicion_y': forms.NumberInput(attrs={
-                'type': 'range', 'min': 0, 'max': POSICION_MAXIMA, 'data-encuadre': 'y',
+            'posicion_y': ControlRango(attrs={
+                'min': 0, 'max': POSICION_MAXIMA, 'data-encuadre': 'y',
             }),
         }
 

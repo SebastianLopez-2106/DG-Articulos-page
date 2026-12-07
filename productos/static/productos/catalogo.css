@@ -672,6 +672,8 @@ h1 {
   transform-origin: var(--foto-x, 50%) var(--foto-y, 50%);
 }
 
+.foto-completa > img { object-fit: contain; }
+
 .tarjeta-foto { border-bottom: 1px solid var(--borde); }
 
 .tarjeta-contenido {

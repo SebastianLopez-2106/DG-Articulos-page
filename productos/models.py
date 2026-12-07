@@ -10,7 +10,8 @@ from django.urls import reverse
 from .imagenes import optimizar_foto
 
 
-ZOOM_MINIMO = 100
+ZOOM_MINIMO = 50
+ZOOM_NORMAL = 100
 ZOOM_MAXIMO = 300
 POSICION_MAXIMA = 100
 
@@ -63,8 +64,9 @@ class TipoProducto(models.Model):
 
 
 class EncuadreFoto(models.Model):
+    foto_completa = models.BooleanField('ajustar foto completa', default=False)
     zoom = models.PositiveSmallIntegerField(
-        'acercamiento', default=ZOOM_MINIMO,
+        'acercamiento', default=ZOOM_NORMAL,
         validators=[MinValueValidator(ZOOM_MINIMO), MaxValueValidator(ZOOM_MAXIMO)],
     )
     posicion_x = models.PositiveSmallIntegerField(
@@ -79,7 +81,11 @@ class EncuadreFoto(models.Model):
 
     @property
     def escala(self):
-        return self.zoom / 100
+        return self.zoom / ZOOM_NORMAL
+
+    @property
+    def usa_foto_completa(self):
+        return self.foto_completa or self.zoom < ZOOM_NORMAL
 
     def save(self, *, using=None, update_fields=None, **kwargs):
         if update_fields is not None:

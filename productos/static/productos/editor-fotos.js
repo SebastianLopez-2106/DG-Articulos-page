@@ -3,14 +3,18 @@ function iniciarEncuadre(editor) {
   const vista = editor.querySelector('[data-vista-foto]');
   const imagen = vista.querySelector('img');
   const controles = editor.querySelector('[data-controles-encuadre]');
+  const completa = editor.querySelector('[data-encuadre="completa"]');
   const zoom = editor.querySelector('[data-encuadre="zoom"]');
+  const zoomNormal = Number(zoom.dataset.zoomNormal);
   const x = editor.querySelector('[data-encuadre="x"]');
   const y = editor.querySelector('[data-encuadre="y"]');
   const original = imagen.getAttribute('src');
   let url = null;
 
   function actualizarEncuadre() {
-    vista.style.setProperty('--foto-zoom', Number(zoom.value) / 100);
+    const nivel = Number(zoom.value);
+    vista.classList.toggle('foto-completa', completa.checked || nivel < zoomNormal);
+    vista.style.setProperty('--foto-zoom', nivel / zoomNormal);
     vista.style.setProperty('--foto-x', `${x.value}%`);
     vista.style.setProperty('--foto-y', `${y.value}%`);
   }
@@ -27,7 +31,15 @@ function iniciarEncuadre(editor) {
     actualizarEncuadre();
   }
 
-  controles.addEventListener('input', actualizarEncuadre);
+  controles.addEventListener('input', (evento) => {
+    if (evento.target === zoom && Number(zoom.value) < zoomNormal) completa.checked = true;
+    actualizarEncuadre();
+  });
+  completa.addEventListener('change', () => {
+    const nivel = Number(zoom.value);
+    zoom.value = completa.checked ? Math.min(nivel, 90) : Math.max(nivel, zoomNormal);
+    actualizarEncuadre();
+  });
   archivo.addEventListener('change', mostrarVista);
   mostrarVista();
 }

@@ -177,6 +177,35 @@ class PanelFotosTests(TestCase):
         ficha = self.client.get(producto.get_absolute_url())
         self.assertContains(ficha, 'aria-label="Ver foto 3"')
 
+    def test_edita_el_encuadre_para_mostrar_fotos_verticales_completas(self):
+        producto = Producto.objects.create(
+            nombre='Jarra', descripcion='Hecha a mano', precio=75000, zoom=180,
+            foto=self.archivo('portada.png'),
+        )
+        foto = FotoProducto.objects.create(producto=producto, foto=self.archivo('detalle.png'), zoom=130)
+        portada_original, detalle_original = producto.foto.name, foto.foto.name
+        editar = reverse('productos:panel:editar', args=[producto.pk])
+        datos = {
+            **self.datos_producto(total=1, existentes=1),
+            'foto_completa': 'on', 'zoom': 65,
+            'galeria-0-id': foto.pk,
+            'galeria-0-zoom': 50, 'galeria-0-posicion_x': 50, 'galeria-0-posicion_y': 50,
+        }
+        self.assertRedirects(self.client.post(editar, datos), reverse('productos:panel:productos'))
+
+        producto.refresh_from_db()
+        foto.refresh_from_db()
+        self.assertTrue(producto.foto_completa)
+        self.assertFalse(foto.foto_completa)
+        self.assertEqual((producto.zoom, foto.zoom), (65, 50))
+        self.assertEqual((producto.foto.name, foto.foto.name), (portada_original, detalle_original))
+        self.assertContains(self.client.get(reverse('productos:catalogo')), 'tarjeta-foto foto-completa')
+        self.assertContains(self.client.get(producto.get_absolute_url()), 'ficha-foto foto-completa', count=2)
+        editor = self.client.get(editar)
+        self.assertContains(editor, 'panel-vista-foto foto-completa', count=2)
+        self.assertIn('min="50"', str(editor.context['form']['zoom']))
+        self.assertIn('min="50"', str(editor.context['galeria'].forms[0]['zoom']))
+
     def test_edicion_invalida_conserva_el_producto_y_la_galeria(self):
         producto = Producto.objects.create(
             nombre='Nombre original', descripcion='Descripción', precio=35000,
