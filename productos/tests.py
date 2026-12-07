@@ -250,6 +250,44 @@ class PaginacionCatalogoTests(TestCase):
         self.assertIn('X-Catalogo-Parcial', ultima.headers['Vary'])
 
 
+class BusquedaCatalogoTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.vasos = TipoProducto.objects.create(nombre='Vasos')
+        cls.ambar = Producto.objects.create(
+            nombre='Ámbar', tipo=cls.vasos, descripcion='Vidrio templado',
+            precio=25000, foto='productos/ambar.webp',
+        )
+        cls.otro = Producto.objects.create(
+            nombre='Collar', descripcion='Adorno de ámbar', precio=30000, foto='productos/collar.webp',
+        )
+
+    def test_busca_en_tres_campos_con_tildes_y_errores(self):
+        for consulta, esperados in [
+            ('AMBAR', [self.ambar, self.otro]),
+            ('vsaos', [self.ambar]),
+            ('vidro templdao', [self.ambar]),
+            ('ambar vassos', [self.ambar]),
+            ('perfume', []),
+        ]:
+            with self.subTest(consulta=consulta):
+                respuesta = self.client.get(reverse('productos:catalogo'), {'q': consulta})
+                self.assertEqual(list(respuesta.context['pagina']), esperados)
+
+    def test_busqueda_con_tipo_y_paginacion_parcial(self):
+        copas = Producto.objects.bulk_create([
+            Producto(nombre=f'Copa {n}', tipo=self.vasos, descripcion='Ámbar',
+                     precio=15000, foto='productos/copa.webp') for n in range(13)
+        ])
+        url = reverse('productos:catalogo')
+        filtros = {'q': 'amabr', 'tipo': self.vasos.pk}
+        primera = self.client.get(url, filtros)
+        self.assertContains(primera, f'?q=amabr&amp;tipo={self.vasos.pk}&amp;page=2')
+        segunda = self.client.get(url, {**filtros, 'page': 2}, headers={'X-Catalogo-Parcial': '1'})
+        resultados = list(primera.context['pagina']) + list(segunda.context['pagina'])
+        self.assertEqual(resultados, [self.ambar, *reversed(copas)])
+
+
 class TiposProductoTests(TestCase):
     @classmethod
     def setUpTestData(cls):

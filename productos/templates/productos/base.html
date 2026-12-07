@@ -16,14 +16,18 @@
   {% block encabezado %}
   <header class="encabezado">
     <div class="contenedor encabezado-interior">
-      <a class="marca" href="{% url 'productos:catalogo' %}">
+      <a class="marca" href="{% url 'productos:catalogo' %}" aria-label="DG Artículos">
         {% include 'productos/logo.html' %}
         <span>DG Artículos</span>
       </a>
+      {% block buscador %}{% endblock %}
       <div class="encabezado-acciones">
         {% include 'productos/boton_tema.html' %}
         <a class="boton boton-encabezado" href="{{ contactos.whatsapp }}" aria-label="WhatsApp" title="WhatsApp">
           <span class="icono-social icono-whatsapp icono-encabezado" aria-hidden="true"></span>
+        </a>
+        <a class="boton boton-encabezado" href="{{ contactos.instagram }}" aria-label="Instagram" title="Instagram">
+          <span class="icono-social icono-instagram icono-encabezado" aria-hidden="true"></span>
         </a>
       </div>
     </div>

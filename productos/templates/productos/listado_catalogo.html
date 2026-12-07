@@ -7,7 +7,7 @@
     {% endif %}
   {% empty %}
     <p class="catalogo-vacio">
-      {% if filtro_tipo.cleaned_data.tipo %}Todavía no hay productos de este tipo.{% else %}Todavía no hay productos en el catálogo.{% endif %}
+      {% if consulta %}Probá con otro nombre, tipo o palabra de la descripción.{% elif filtro_tipo.cleaned_data.tipo %}Todavía no hay productos de este tipo.{% else %}Todavía no hay productos en el catálogo.{% endif %}
     </p>
   {% endfor %}
 </div>

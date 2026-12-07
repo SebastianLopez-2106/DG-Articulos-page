@@ -1,7 +1,85 @@
+const botonBusqueda = document.querySelector('.abrir-buscador');
+const zonaBusqueda = document.querySelector('.encabezado-buscador');
+const buscador = zonaBusqueda.querySelector('.buscador');
+const campoBusqueda = buscador.querySelector('input[type="search"]');
+const controlesEncabezado = botonBusqueda.parentElement.querySelectorAll('.marca, .encabezado-acciones');
+const pantallaCompacta = window.matchMedia('(max-width: 30rem)');
+const campoEnMismaFila = window.matchMedia('(min-width: 26rem)');
 const permiteMovimiento = window.matchMedia('(prefers-reduced-motion: no-preference)');
 const cuadricula = document.querySelector('[data-cuadricula-catalogo]');
 const enlace = document.querySelector('[data-mas-productos]');
+let animacionBusqueda;
 let entradas;
+
+function mostrarBuscador(mostrar) {
+  zonaBusqueda.hidden = !mostrar;
+  botonBusqueda.setAttribute('aria-expanded', String(mostrar));
+  botonBusqueda.setAttribute('aria-label', mostrar ? 'Cerrar búsqueda' : 'Buscar');
+  const bloquearControles = mostrar && pantallaCompacta.matches && campoEnMismaFila.matches;
+  controlesEncabezado.forEach((control) => { control.inert = bloquearControles; });
+}
+
+function cancelarAnimacionBusqueda() {
+  animacionBusqueda?.cancel();
+  animacionBusqueda = null;
+  botonBusqueda.removeAttribute('data-cerrando');
+}
+
+function ajustarBuscador() {
+  const foco = document.activeElement;
+  const compacta = pantallaCompacta.matches;
+  cancelarAnimacionBusqueda();
+  botonBusqueda.hidden = !compacta;
+  mostrarBuscador(!compacta || zonaBusqueda.contains(foco));
+  if (!compacta && foco === botonBusqueda) campoBusqueda.focus({ preventScroll: true });
+}
+
+function cambiarBuscador(abrir) {
+  const origen = permiteMovimiento.matches
+    ? (zonaBusqueda.hidden ? botonBusqueda : buscador).getBoundingClientRect()
+    : null;
+  cancelarAnimacionBusqueda();
+  mostrarBuscador(abrir);
+
+  if (origen) {
+    const destino = (abrir ? zonaBusqueda : botonBusqueda).getBoundingClientRect();
+    if (!abrir) mostrarBuscador(true);
+
+    const bordeDerecho = zonaBusqueda.getBoundingClientRect().right;
+    const fotograma = (rectangulo) => ({
+      width: `${rectangulo.width}px`,
+      marginInlineEnd: `${bordeDerecho - rectangulo.right}px`,
+    });
+    const animacion = buscador.animate([fotograma(origen), fotograma(destino)], {
+      duration: 150,
+      easing: 'cubic-bezier(0.2, 0.75, 0.3, 1)',
+      fill: 'both',
+    });
+    animacionBusqueda = animacion;
+    botonBusqueda.toggleAttribute('data-cerrando', !abrir);
+    animacion.onfinish = () => {
+      if (animacionBusqueda !== animacion) return;
+      if (!abrir) mostrarBuscador(false);
+      cancelarAnimacionBusqueda();
+    };
+  }
+
+  (abrir ? campoBusqueda : botonBusqueda).focus({ preventScroll: true });
+}
+
+botonBusqueda.addEventListener('click', () => {
+  cambiarBuscador(zonaBusqueda.hidden || botonBusqueda.hasAttribute('data-cerrando'));
+});
+
+zonaBusqueda.addEventListener('keydown', (evento) => {
+  if (evento.key !== 'Escape' || !pantallaCompacta.matches) return;
+  evento.preventDefault();
+  cambiarBuscador(false);
+});
+
+pantallaCompacta.addEventListener('change', ajustarBuscador);
+campoEnMismaFila.addEventListener('change', ajustarBuscador);
+ajustarBuscador();
 
 if (permiteMovimiento.matches && 'IntersectionObserver' in window) {
   entradas = new IntersectionObserver((cambios, instancia) => {

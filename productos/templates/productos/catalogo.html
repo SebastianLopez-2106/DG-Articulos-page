@@ -5,6 +5,28 @@
   <script src="{% static 'productos/catalogo.js' %}" defer></script>
 {% endblock %}
 
+{% block buscador %}
+  <button class="boton boton-encabezado abrir-buscador" type="button"
+          aria-label="Buscar" aria-expanded="false" aria-controls="buscador-catalogo" hidden>
+    <span>Buscar</span>
+    {% include 'productos/lupa.html' %}
+    <svg class="icono-encabezado icono-cerrar-buscador" viewBox="0 0 24 24" fill="none"
+         stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+      <path d="m6 6 12 12M18 6 6 18"/>
+    </svg>
+  </button>
+  <div class="encabezado-buscador">
+    <form class="buscador" id="buscador-catalogo" role="search" action="{% url 'productos:catalogo' %}" method="get">
+      <input type="search" name="q" value="{{ consulta }}" aria-label="Buscar productos"
+             placeholder="Buscar" maxlength="150" enterkeyhint="search">
+      {% if filtro_tipo.cleaned_data.tipo %}<input type="hidden" name="tipo" value="{{ filtro_tipo.cleaned_data.tipo.pk }}">{% endif %}
+      <button type="submit" aria-label="Buscar" title="Buscar">
+        {% include 'productos/lupa.html' %}
+      </button>
+    </form>
+  </div>
+{% endblock %}
+
 {% block contenido %}
   <div class="contenedor">
     <header class="portada">
@@ -17,10 +39,17 @@
 
     <div class="inventario">
       <form class="filtro-catalogo" action="{% url 'productos:catalogo' %}" method="get" aria-label="Filtrar productos">
+        {% if consulta %}<input type="hidden" name="q" value="{{ consulta }}">{% endif %}
         <div class="filtro-catalogo-campo">{{ filtro_tipo.tipo.as_field_group }}</div>
         <button class="boton boton-contacto" type="submit">Filtrar</button>
-        {% if filtro_tipo.tipo.value %}<a class="boton filtro-catalogo-limpiar" href="{% url 'productos:catalogo' %}">Ver todos</a>{% endif %}
+        {% if filtro_tipo.tipo.value %}<a class="boton filtro-catalogo-limpiar" href="{% url 'productos:catalogo' %}{% querystring tipo=None page=None %}">Todos los tipos</a>{% endif %}
       </form>
+      {% if consulta %}
+        <p class="resumen-busqueda">
+          <span>{{ pagina.paginator.count }} resultado{{ pagina.paginator.count|pluralize }} para «{{ consulta }}»</span>
+          <a href="{% url 'productos:catalogo' %}{% querystring q=None page=None %}">Borrar búsqueda</a>
+        </p>
+      {% endif %}
       {% include 'productos/listado_catalogo.html' %}
     </div>
   </div>
