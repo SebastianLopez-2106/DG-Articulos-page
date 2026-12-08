@@ -1,7 +1,8 @@
 function iniciarEncuadre(editor) {
   const archivo = editor.querySelector('input[type="file"]');
   const vista = editor.querySelector('[data-vista-foto]');
-  const imagen = vista.querySelector('img');
+  const imagen = vista.querySelector('.foto-imagen');
+  const fondo = vista.querySelector('.foto-fondo');
   const controles = editor.querySelector('[data-controles-encuadre]');
   const completa = editor.querySelector('[data-encuadre="completa"]');
   const zoom = editor.querySelector('[data-encuadre="zoom"]');
@@ -24,8 +25,10 @@ function iniciarEncuadre(editor) {
     url = archivo.files.length ? URL.createObjectURL(archivo.files[0]) : null;
 
     const fuente = url || original;
-    if (fuente) imagen.src = fuente;
-    else imagen.removeAttribute('src');
+    for (const capa of [imagen, fondo]) {
+      if (fuente) capa.src = fuente;
+      else capa.removeAttribute('src');
+    }
     vista.hidden = !fuente;
     controles.hidden = !fuente;
     actualizarEncuadre();
